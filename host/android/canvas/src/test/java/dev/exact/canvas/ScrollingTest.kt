@@ -63,23 +63,6 @@ class ScrollingTest {
         assertEquals(40, bar.atY)
     }
 
-    @Test fun aStatementAheadOfItsStreamMovesTheOffsetNowAndItsPictureWithTheStream() {
-        // A statement read while its stream waits to be prepared: its offset, 20, now, which the next sample moves
-        // from; its recording's offset with the stream. A touch's question asked meanwhile waits for that stream too.
-        val f = Fixture(2)
-        f.down(); f.under(f.reply(0)); f.told(2)
-        val s = f.scroller()
-        f.scrolling.toldAhead(intArrayOf(1f.toBits(), 1, 2, 0, 0, 20f.toBits(), 0, 20f.toBits(), 500f.toBits(), 500f.toBits(), 0, 0))
-        assertEquals(20f, s.nowY)
-        assertEquals(0f, s.drawnY)
-        var asked = 0
-        f.scrolling.whenShown(true) { asked++ }
-        assertEquals(0, asked)
-        f.scrolling.shown(null)
-        assertEquals(20f, s.drawnY)
-        assertEquals(1, asked)
-    }
-
     @Test fun hitPolicyIsAFallbackUntilStatementsArrive() {
         for (axis in listOf(1, 2)) {
             val f = Fixture(axis)

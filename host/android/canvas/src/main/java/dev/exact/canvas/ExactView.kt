@@ -309,7 +309,7 @@ class ExactView(context: Context, private val live: Boolean, private val onFirst
     /** The hit reply follows the down on the engine's thread. */
     internal fun ask(x: Float, y: Float, then: (IntArray) -> Unit) {
         val o = owner
-        if (o != null) o.under(x, y, then) else scrolling.whenShown(pendingStream != null) { then(Native.under(x, y)) }
+        if (o != null) o.under(x, y, then) else then(Native.under(x, y))
     }
 
     /** [Native.snapsAround], on exact2's thread when it has one. */
@@ -383,7 +383,7 @@ class ExactView(context: Context, private val live: Boolean, private val onFirst
         val o = owner
         if (o == null) {
             Native.scrolled(id, dx, dy, rev)
-            Native.scrollers()?.let { if (pendingStream == null) scrolling.told(it) else scrolling.toldAhead(it) }
+            Native.scrollers()?.let { scrolling.told(it) }
             step()
             return 0
         }
@@ -944,7 +944,7 @@ class ExactView(context: Context, private val live: Boolean, private val onFirst
             applyStream(stream)
             if (retained(stream)) Change.GROUP else Change.ROOT
         }
-        scrolling.shown(told)
+        told?.let { scrolling.told(it) }
         scrolling.place(); nearNatives()
         fields?.place()
         Formas.placed()
