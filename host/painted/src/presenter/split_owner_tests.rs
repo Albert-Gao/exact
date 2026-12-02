@@ -1035,3 +1035,35 @@ fn under_the_owner_layout_a_list_scrolled_off_the_window_takes_no_band() {
         "20 past the edge, the cutout's strip from its inner edge"
     );
 }
+
+/// A split that stands lays out with its owners' new updates when its placeholder's receipt commits: the list's
+/// keyboard facts tell a keyboard that rose meanwhile, with nothing left for a later layout.
+#[test]
+fn under_the_owner_layout_a_kept_splits_placeholder_receipt_lays_out_with_its_new_updates() {
+    let mut p = owners(boot(1200., ""));
+    cut(&mut p, 1200., 0., 0.);
+    assert!(!state(&mut p).is_null());
+    let (rows, empty) = (id(&p, "rows"), id(&p, "empty"));
+    let docked = |p: &Presenter<()>| p.host.kernel().keyboard_facts(rows).map(|k| k.docked);
+    assert_ne!(docked(&p), Some(true));
+    // A placeholder its split no longer shapes, so that the split's next pass commits a receipt for it
+    let mut patch = exact_kernel::StyleProps::default().with_rows(|rows| {
+        rows.width = exact_kernel::Dimension::Points(10.);
+    });
+    patch.mask.set(exact_kernel::StyleId::Width);
+    p.host.apply_test_ops(&[exact_kernel::Op::SetStyle {
+        id: empty,
+        patch: Box::new(patch),
+    }]);
+    p.host.layout().unwrap();
+    let before = split(&p).pane();
+    p.set_keyboard_progress(Some(100.));
+    p.sync_split();
+    assert_eq!(split(&p).pane(), before, "the same split");
+    assert_eq!(
+        docked(&p),
+        Some(true),
+        "laid out with the list's new update"
+    );
+    assert!(!p.host.kernel().facts_await_layout());
+}
