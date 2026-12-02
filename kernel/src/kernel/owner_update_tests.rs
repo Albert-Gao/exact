@@ -583,6 +583,57 @@ fn an_observed_max_reader_keeps_the_largest_band_of_its_configuration() {
 }
 
 #[test]
+fn a_refused_trial_leaves_the_owners_largest_band_and_a_kept_one_keeps_its_own() {
+    // 3 pads by its top observation under `observed-max`. Configuration 1 holds 100 while the band
+    // is 50; a trial in configuration 2 lays it out from the trial's own band, 20, and reports
+    // nothing; refused, configuration 1 holds 100 again, and kept, configuration 2 holds its 20
+    let mut ops = create(3..=3);
+    let track = [
+        (StyleId::Height, "10"),
+        (StyleId::SafeAreaTrack, "observed-max"),
+    ];
+    ops.push(style(
+        3,
+        vec![(StyleId::PaddingTop, observed(Edge::Top, None))],
+        &track,
+    ));
+    ops.extend([children(1, &[2]), children(2, &[3])]);
+    let mut k = owner(390.0, 844.0, ops);
+    let band = |top: f32, configuration: u64| OwnerUpdate {
+        band: Some([top, 0.0, 0.0, 0.0]),
+        configuration: Some(configuration),
+        ..OwnerUpdate::default()
+    };
+    k.update_owner(2, band(100.0, 1)).unwrap();
+    k.update_owner(2, band(50.0, 1)).unwrap();
+    lay_out(&mut k);
+    assert_eq!(top(&k, 3), 100.0);
+    let revision = k.facts_revision();
+    k.try_owner_update(2, band(20.0, 2)).unwrap();
+    lay_out(&mut k);
+    assert_eq!(
+        top(&k, 3),
+        20.0,
+        "the trial's configuration starts from its band"
+    );
+    assert_eq!(k.facts_revision(), revision, "a trial is no report");
+    k.end_owner_trial(2, false);
+    k.update_owner(2, band(50.0, 1)).unwrap();
+    lay_out(&mut k);
+    assert_eq!(
+        top(&k, 3),
+        100.0,
+        "refused, the owner's largest band stands"
+    );
+    k.try_owner_update(2, band(20.0, 2)).unwrap();
+    k.try_owner_update(2, band(30.0, 2)).unwrap();
+    k.end_owner_trial(2, true);
+    k.update_owner(2, band(10.0, 2)).unwrap();
+    lay_out(&mut k);
+    assert_eq!(top(&k, 3), 30.0, "kept, the trial's largest band stands");
+}
+
+#[test]
 fn a_reserved_region_of_negative_size_refuses_the_update() {
     let mut k = owner(390.0, 844.0, create(3..=3));
     lay_out(&mut k);

@@ -21,9 +21,9 @@ use exact_runner::DataSource;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl<D: DataSource> Presenter<D> {
-    /// The update of each route in the first navigation root's stacks as of the last commit, as the shell lays them
-    /// out: its band, its map into the window (a translation to where it lies), and its configuration's identity. A
-    /// route that has left its stack has no update.
+    /// The update of each route in the first navigation root's stacks as of the last commit, and of a split's
+    /// placeholder, as the shell lays them out: its band, its map into the window (a translation to where it lies),
+    /// and its configuration's identity. A route that has left its stack has no update.
     pub fn owner_updates(&self) -> Vec<(ViewId, OwnerUpdate)> {
         let kernel = self.host.kernel();
         let roots = self.host.roots();
@@ -54,6 +54,13 @@ impl<D: DataSource> Presenter<D> {
                 }
             }
         }
+        // A split's placeholder holds a block of the detail's pane, and so is an owner too (LLP 1123 D2)
+        let placeholder = split.and_then(|s| Some((s.placeholder?, s)));
+        if let Some((id, update)) =
+            placeholder.and_then(|(id, s)| Some((id, self.route_update(id, Some(s), None)?)))
+        {
+            updates.push((id, update));
+        }
         updates
     }
 
@@ -71,7 +78,7 @@ impl<D: DataSource> Presenter<D> {
         let env = kernel.arena().env();
         let bars = self.host.bars();
         let column = split.and_then(|s| s.column(route));
-        // The allocation in the page, which scrolls
+        // The allocation where the window shows it: in the page, less what the boxes it lies in scroll (`shown_scroll`)
         let (x, y, w, h) = match (shown, column) {
             (Some((_, at)), _) => {
                 let (w, h) = kernel
@@ -81,10 +88,7 @@ impl<D: DataSource> Presenter<D> {
             }
             // A column moves with its split's holder, as the split places its panes (`place_split`)
             (None, Some(c)) => {
-                let holder = split
-                    .and_then(|s| self.scroll.get(&s.within))
-                    .copied()
-                    .unwrap_or_default();
+                let holder = split.map_or((0.0, 0.0), |s| self.shown_scroll(s.within));
                 (
                     c.0 - self.page.0 - holder.0,
                     c.1 - self.page.1 - holder.1,
@@ -93,12 +97,14 @@ impl<D: DataSource> Presenter<D> {
                 )
             }
             (None, None) => {
-                let parent = (node.parent)
-                    .and_then(|p| kernel.node(p))
-                    .map_or(node.frame, |p| p.frame);
+                let parent = (node.parent).and_then(|p| kernel.node(p));
+                let scrolled = parent
+                    .as_ref()
+                    .map_or((0.0, 0.0), |p| self.shown_scroll(p.id));
+                let parent = parent.map_or(node.frame, |p| p.frame);
                 (
-                    parent.x - self.page.0,
-                    parent.y - self.page.1,
+                    parent.x - self.page.0 - scrolled.0,
+                    parent.y - self.page.1 - scrolled.1,
                     parent.width,
                     parent.height,
                 )
@@ -203,8 +209,24 @@ impl<D: DataSource> Presenter<D> {
     }
 
     /// `updates` applied; whether a layout is owed, as one is for an update whose change the geometry facts may read
-    /// only once a layout stands (`Kernel::facts_await_layout`).
+    /// only once a layout stands (`Kernel::facts_await_layout`). The boxes their allocations lie in, a route's parent
+    /// or its split's holder, are kept with how far scrolling moved them (`SafeArea::owner_anchors`).
     fn apply_owner_updates(&mut self, updates: Vec<(ViewId, OwnerUpdate)>) -> bool {
+        let kernel = self.host.kernel();
+        let split = self.host.navigation.split.active.as_ref();
+        let anchor = |route: ViewId| match split.filter(|s| s.column(route).is_some()) {
+            Some(s) => Some(s.within),
+            None => kernel.node(route)?.parent,
+        };
+        let mut anchors: Vec<ViewId> = updates
+            .iter()
+            .filter_map(|(route, _)| anchor(*route))
+            .collect();
+        anchors.sort_unstable();
+        anchors.dedup();
+        self.host.safe_area.owner_anchors = (anchors.into_iter())
+            .map(|a| (a, self.shown_scroll(a)))
+            .collect();
         let kernel = self.host.runner_mut().kernel_mut();
         let mut owed = false;
         for (id, update) in updates {
@@ -213,17 +235,17 @@ impl<D: DataSource> Presenter<D> {
         owed || kernel.facts_await_layout()
     }
 
-    /// Under the owner layout, the updates of the split's routes where its panes lie now, which a scroll of the
-    /// split's holder moves as it moves the panes (`place_split`); a layout where one is owed. Whether one was.
-    pub(crate) fn refresh_split_updates(&mut self) -> bool {
-        let split = self.host.navigation.split.active.as_ref();
-        let Some(s) = split.filter(|_| self.host.kernel().owner_layout()) else {
-            return false;
+    /// Under the owner layout, after a scroll: each owner's update again where the scroll moved a box an allocation
+    /// lies in (`SafeArea::owner_anchors`), as it moves what the shell shows there; a layout where one is owed.
+    /// Whether one was.
+    pub(crate) fn refresh_owner_updates(&mut self) -> bool {
+        let moved = |p: &Self| {
+            (p.host.safe_area.owner_anchors.iter()).any(|(a, at)| p.shown_scroll(*a) != *at)
         };
-        let routes = std::iter::once(s.root).chain(s.routes.iter().copied());
-        let updates = routes
-            .filter_map(|route| Some((route, self.route_update(route, Some(s), None)?)))
-            .collect();
+        if !self.host.kernel().owner_layout() || !moved(self) {
+            return false;
+        }
+        let updates = self.owner_updates();
         let owed = self.apply_owner_updates(updates);
         if owed {
             if let Err(e) = self.host.layout_unauthored() {

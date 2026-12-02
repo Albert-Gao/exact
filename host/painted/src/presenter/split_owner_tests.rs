@@ -466,3 +466,193 @@ fn under_the_owner_layout_a_flight_into_a_scaled_split_detail_aims_at_its_pane()
         "{aimed:?} {rest:?}"
     );
 }
+
+/// `rooted(attributes)` whose split waits for the `enable` action, with a
+/// window whose left cutout of 52 points has gone, at one size: a reader under
+/// `observed-max` in the page holds the 52 points it had.
+fn held(attributes: &str, reader: &str) -> Presenter<()> {
+    let source = rooted(attributes)
+        .replace(
+            "navigationSplit=(e.name == \"home\" ? \"\" : \"\")",
+            "navigationSplit=(e.name == \"home\" ? (split ? \"\" : \"none\") : \"\")",
+        )
+        .replace(
+            "  state value",
+            "  state split = false\n  action enable\n    split = true\n  state value",
+        )
+        .replace(
+            "            list testId=\"rows\"",
+            &format!("{reader}            list testId=\"rows\""),
+        );
+    let mut p = owners(boot_source(1200., &source));
+    cut(&mut p, 1200., 52., 0.);
+    let gone = Window {
+        size: (1200., 800.),
+        ..Default::default()
+    };
+    assert_eq!(p.set_window(gone), None);
+    p.frame();
+    p
+}
+
+/// The trial lays the list out with the largest band of its column's
+/// configuration, which starts from the column's own: a list the page's
+/// held band would narrow to fit is refused, as it would overflow once shown.
+#[test]
+fn under_the_owner_layout_the_trial_measures_a_tracked_reader_in_its_columns_configuration() {
+    let mut p = held(
+        r#"width="calc(100% - var(--exact-layout-margins-inset-left))" height=800 padding=16 box-sizing="content-box" -exact-safe-area-track="observed-max""#,
+        "",
+    );
+    act(&mut p, "enable", vec![]);
+    assert!(state(&mut p).is_null(), "refused");
+}
+
+/// A refused trial leaves the largest band the list held in the page.
+#[test]
+fn under_the_owner_layout_a_refused_trial_keeps_the_pages_largest_band() {
+    let mut p = held(
+        r#"width=600 height=800"#,
+        "            box testId=\"reader\" height=10 padding-top=\"var(--exact-layout-margins-inset-left)\" -exact-safe-area-track=\"observed-max\"\n",
+    );
+    let reader = p.host.kernel().node(id(&p, "reader")).unwrap().key;
+    let top = |p: &Presenter<()>| p.host.kernel().resolved_padding(reader).unwrap().1;
+    assert_eq!(top(&p), 52., "the band it held");
+    act(&mut p, "enable", vec![]);
+    assert!(state(&mut p).is_null(), "refused");
+    assert_eq!(top(&p), 52., "and holds after the trial");
+}
+
+/// The window's frame of the box `id` as `exactGeometry` reads it, by the
+/// action `look` into `seenY`, in `source`'s component `App`.
+fn watching(source: &str, id: &str) -> String {
+    let watch = format!(
+        "shape Seen\n  available: bool\n  generation: number\n  frame: option<DOMRect>\ncomponent App\n  resource seen = exactGeometry(\"{id}\", \"window\") as shape Seen\n  state seenY = -1\n  action look\n    seenY = match seen.frame {{ case some(f) => f.y, case none => -1 }}\n"
+    );
+    source.replacen("component App\n", &watch, 1)
+}
+
+/// `p`'s window fact of the box it watches (`watching`) against where it is
+/// painted, the box `painted` names.
+fn seen_where_painted(p: &mut Presenter<()>, painted: &str) {
+    let y = p.box_of(id(p, painted)).unwrap().rect.1;
+    act(p, "look", vec![]);
+    assert_eq!(
+        p.host.runner().slot("seenY"),
+        Some(&exact_runner::Value::Number(f64::from(y)))
+    );
+}
+
+/// A page route's window map follows a scroll of its navigator, as its paint
+/// does.
+#[test]
+fn under_the_owner_layout_a_page_routes_window_map_follows_its_navigators_scroll() {
+    let source = APP
+        .replace("SPLIT", "")
+        .replace(
+            "main navigationKey",
+            "main overflow=\"auto\" testId=\"parent\" navigationKey",
+        )
+        .replace("list testId=\"rows\"", "list id=\"rows\" testId=\"rows\"")
+        + "      box position=\"absolute\" top=1200 width=1 height=1\n";
+    let mut p = owners(boot_source(500., &watching(&source, "rows")));
+    let parent = id(&p, "parent");
+    p.wheel(parent, 0., 100.).unwrap();
+    assert_eq!(p.scroll_of(parent).1, 100.);
+    seen_where_painted(&mut p, "rows");
+}
+
+/// A split detail's window map follows a scroll of a box its split's holder
+/// lies in, as its paint does: the split in a tab's panel, the panels in a
+/// scroller.
+#[test]
+fn under_the_owner_layout_a_split_routes_window_map_follows_a_scroll_above_its_holder() {
+    let source = r#"routes nav
+  tab home "/"
+    item "/item"
+  tab other "/other"
+component App
+  action tab(name: string)
+    nav = select(nav, name)
+  action follow(url: string)
+    nav = push(nav, url)
+  action back
+    nav = back(nav)
+  view
+    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%" display="flex" flex-direction="column"
+      column flex=1 min-height=0 position="relative" overflow="auto" testId="scroller"
+        box height=2000 width=1 flex-shrink=0
+        for t in nav.tabs key=t.name
+          column role="tabpanel" id=`panel-${t.name}` position="absolute" top=0 left=0 right=0 height=800
+            for e in t.stack key=e.id
+              column navigationKey=`${e.id}` position="absolute" inset=0 testId=`route-${e.name}`
+                if e.name == "home"
+                  list testId="rows"
+                    link href="/item" height=48 testId="linked"
+                      text "Item"
+                if e.name == "item"
+                  box height=300 width=1 flex-shrink=0
+                  box id="body" height=40 width=100 testId="body-item"
+                if e.name == "other"
+                  text "Other"
+      row role="tablist" height=60 flex-shrink=0
+        for t in nav.tabs key=t.name
+          button role="tab" aria-controls=`panel-${t.name}` aria-selected=(nav.tab == t.name) press=tab(t.name)
+            text t.name
+"#;
+    let mut p = owners(boot_source(1200., &watching(source, "body")));
+    tap(&mut p, "linked");
+    assert!(!state(&mut p).is_null());
+    let scroller = id(&p, "scroller");
+    p.wheel(scroller, 0., 100.).unwrap();
+    assert_eq!(p.scroll_of(scroller).1, 100.);
+    seen_where_painted(&mut p, "body-item");
+}
+
+/// A split's holder claimed with a leading reach displaces its panes at a CSS
+/// offset of zero: the runner's frames and the window map follow the paint.
+#[test]
+fn under_the_owner_layout_a_claimed_holder_moves_its_panes_frames_and_window_maps() {
+    let source = APP
+        .replace("SPLIT", "")
+        .replace("main navigationKey", "main overflow=\"auto\" testId=\"parent\" navigationKey")
+        .replace("  state value", "  state bounds = []\n  action probe\n    bounds = [frame(\"editor\").x, frame(\"editor\").y]\n  state value")
+        .replace("input value=", "input id=\"editor\" value=")
+        + "      box position=\"absolute\" top=1200 width=1 height=1\n";
+    let mut p = owners(boot_source(1200., &source));
+    tap(&mut p, "a");
+    let parent = id(&p, "parent");
+    let item = id(&p, "route-item");
+    assert!(p.set_scroll_claim(parent, Some(([30., 0., 0., 0.], [0.; 4]))));
+    p.publish_scroll();
+    p.frame();
+    let field = p.box_of(id(&p, "field-item")).unwrap().rect;
+    let root = p.box_of(item).unwrap().rect;
+    let map = p.host.kernel().window_map(item).unwrap();
+    assert_eq!((map.0[4], map.0[5]), (root.0, root.1), "the window map");
+    p.host.runner_mut().act("probe", vec![]).unwrap();
+    assert_eq!(
+        p.host.runner().slot("bounds"),
+        Some(&exact_runner::Value::list(vec![
+            exact_runner::Value::Number(f64::from(field.0)),
+            exact_runner::Value::Number(f64::from(field.1))
+        ])),
+        "the runner's frame"
+    );
+}
+
+/// A split's placeholder takes the band of the detail's pane: it keeps clear
+/// of a cutout reaching into the pane before any detail opens.
+#[test]
+fn under_the_owner_layout_a_placeholder_clears_the_cutout_its_pane_meets() {
+    let source = (APP.replace("SPLIT", "")).replace(
+        "main navigationKey",
+        r#"main viewport-fit="cover" navigationKey"#,
+    );
+    let mut p = owners(boot_source(1200., &source));
+    cut(&mut p, 1200., 0., 200.);
+    assert!(!state(&mut p).is_null());
+    assert_eq!(split(&p).pane().2, 879., "the pane meets the cutout");
+    let empty = p.box_of(id(&p, "empty")).unwrap().rect;
+    assert!(empty.0 + empty.2 <= 1000.5, "{empty:?}");
+}

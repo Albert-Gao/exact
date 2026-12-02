@@ -748,12 +748,9 @@ impl<D: DataSource> Presenter<D> {
             // The list in its column, beside the detail as UIKit's primary column shows it: live, or not live under a
             // presentation, or not shown under one that hides the page
             if s.list_block {
-                // Its band clipped to its column, which the trial lays it out with; its update, whose configuration
-                // starts a fresh `observed-max`, from the owners' pass once the trial keeps the split, so a refused
-                // trial leaves the page's history whole
-                let band = self
-                    .route_update(s.root, Some(s), None)
-                    .and_then(|u| u.band);
+                // Its update in its column, which the trial lays it out with as a trial of that allocation: a
+                // refusal leaves the largest band the list held in the page (LLP 1123 D9, "Moving edges")
+                let update = self.route_update(s.root, Some(s), None);
                 let shown = match (s.hidden, s.inert) {
                     (true, _) => BlockShown::Hidden,
                     (false, true) => BlockShown::Under,
@@ -775,7 +772,9 @@ impl<D: DataSource> Presenter<D> {
                     .set_block_space(s.root, BlockSpace::Own)
                     .unwrap_or(false);
                 changed |= kernel.set_host_block_shown(s.root, shown);
-                changed |= kernel.set_owner_band(s.root, band, &[]).unwrap_or(false);
+                if let Some(update) = update {
+                    changed |= kernel.try_owner_update(s.root, update).unwrap_or(false);
+                }
             }
         }
         self.host.navigation.split.active = next.clone();
@@ -847,11 +846,22 @@ impl<D: DataSource> Presenter<D> {
                         s.root, s.list_width
                     ));
                 }
+                self.end_list_trial(&s, false);
                 return self.apply_split_to(None, None);
             }
+            // Kept, the column's update follows from the owners' pass (`sync_owners`)
+            self.end_list_trial(&s, true);
         }
         self.place_split();
         Ok(())
+    }
+
+    /// End the trial of the list in its column (LLP 1123 D9, "Moving edges"), `kept` or refused.
+    fn end_list_trial(&mut self, s: &Split, kept: bool) {
+        if s.list_block {
+            let kernel = self.host.runner_mut().kernel_mut();
+            kernel.end_owner_trial(s.root, kept);
+        }
     }
 
     pub(super) fn place_split(&mut self) {
@@ -863,7 +873,8 @@ impl<D: DataSource> Presenter<D> {
         };
         let pane = s.pane();
         let f = parent.frame;
-        let (sx, sy) = self.scroll.get(&s.within).copied().unwrap_or_default();
+        // The holder's own offset as the painter shows it; the runner composes the scrolls above it
+        let (sx, sy) = self.shown_offset(s.within);
         let rect = [pane.0 - f.x - sx, pane.1 - f.y - sy, pane.2, pane.3].map(f64::from);
         let list = [
             s.rect.0 - f.x - sx,

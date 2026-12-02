@@ -186,6 +186,29 @@ impl<D: DataSource> Presenter<D> {
         Some(shown)
     }
 
+    /// How far the scrolling of `id` and of each box it lies in moves what lies in `id`, as the painter places it
+    /// (`shown_offset`), through a split's holder for a pane's route (`geometry_parent`); the page's own scroll left
+    /// out.
+    pub(crate) fn shown_scroll(&self, id: ViewId) -> (f32, f32) {
+        let mut sum = (0.0, 0.0);
+        let mut at = Some(id);
+        while let Some(view) = at {
+            let (x, y) = self.shown_offset(view);
+            sum = (sum.0 + x, sum.1 + y);
+            at = self.geometry_parent(view);
+        }
+        sum
+    }
+
+    /// The offset `view` places its content at: its claim's displacement of its CSS offset where it is claimed, else
+    /// that offset.
+    pub(crate) fn shown_offset(&self, view: ViewId) -> (f32, f32) {
+        let offset = self.scroll_of(view);
+        let claim =
+            (self.host.kernel().node(view)).and_then(|n| self.host.safe_area.scroll_claim(n.key));
+        claim.map_or(offset, |c| c.displacement(offset))
+    }
+
     /// Drop the reach of the views `renewed`, which a commit made new.
     pub(super) fn renew_reach(&mut self, renewed: &[ViewId]) {
         let mut area = std::mem::take(&mut self.host.safe_area);

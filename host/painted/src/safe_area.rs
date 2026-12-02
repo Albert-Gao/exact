@@ -45,6 +45,9 @@ pub(crate) struct SafeArea {
     extension: HashMap<NodeKey, [f32; 4]>,
     /// Moves on with each change, so a still frame, which nothing else of this moves, is no longer still.
     generation: u64,
+    /// The boxes the owners' allocations lie in, each with how far scrolling moved what lies in it when their updates
+    /// were last sent (`Presenter::shown_scroll`), which a scroll compares to send them again (LLP 1123 D2).
+    pub(crate) owner_anchors: Vec<(ViewId, (f32, f32))>,
 }
 
 impl SafeArea {

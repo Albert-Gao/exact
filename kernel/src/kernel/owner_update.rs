@@ -165,6 +165,37 @@ impl Kernel {
             .reports
             .owner_changes(view, &update)
             .then(|| update.clone());
+        let owed = self.apply_owner_update(view, update)?;
+        if let Some(kept) = kept {
+            self.reports.owner(view, kept, owed);
+        }
+        Ok(owed)
+    }
+
+    /// Apply `update` to the owner whose root is `view` as a trial (LLP 1123 D9, "Moving edges"):
+    /// every field as [`Kernel::update_owner`] applies it, for the layouts that decide whether the
+    /// host shows the owner in the allocation the update describes, its configuration holding the
+    /// largest band for them while the band the owner held waits for [`Kernel::end_owner_trial`].
+    /// A trial is no report: the geometry facts read the update the host sends once it has decided
+    /// (D6). Returns whether a layout is owed.
+    pub fn try_owner_update(
+        &mut self,
+        view: ViewId,
+        update: OwnerUpdate,
+    ) -> Result<bool, KernelError> {
+        self.check_owner_update(view, &update)?;
+        if let Some(slot) = self.arena.slot_of(view) {
+            self.begin_trial(slot);
+        }
+        self.apply_owner_update(view, update)
+    }
+
+    /// Every field of `update`, checked, set for `view`'s owner; whether a layout is owed.
+    fn apply_owner_update(
+        &mut self,
+        view: ViewId,
+        update: OwnerUpdate,
+    ) -> Result<bool, KernelError> {
         let mut owed = self.set_owner_targets(view, update.targets)?;
         owed |= self.set_owner_margins(view, update.margins)?;
         owed |= self.set_owner_segments(view, update.segments)?;
@@ -179,9 +210,6 @@ impl Kernel {
         owed |= slot.is_some_and(|s| self.track_band(Some(s), update.configuration));
         if let Some(s) = slot {
             self.set_regions(Some(s), update.regions);
-        }
-        if let Some(kept) = kept {
-            self.reports.owner(view, kept, owed);
         }
         Ok(owed)
     }
