@@ -69,6 +69,8 @@ internal class Scrolling(private val view: ExactView) {
         var claimX = 0f; var claimY = 0f
         /** What the reader moved it by that no stream it has taken includes yet. */
         var pendX = 0f; var pendY = 0f
+        /** The publication whose statement's claim record last gave [port] (`Owner`), 0 on the inline path. */
+        var portPublication = 0L
         /** The reader has moved it: its rows are placed here, not by exact2's moves. */
         var own = false
         /** The box it shows in. */
@@ -542,7 +544,8 @@ internal class Scrolling(private val view: ExactView) {
         val policy = (if (s.told) s.flags else w[i + 1]) and SAID
         val axes = (if (s.told) s.flags else w[i + 1]) and 3
         s.flags = axes or policy
-        s.port.set(f(w[i + 7]), f(w[i + 8]), f(w[i + 7]) + f(w[i + 9]), f(w[i + 8]) + f(w[i + 10]))
+        // A reply read before the publication whose claim record gave the port keeps that port
+        if ((replied[w] ?: Long.MAX_VALUE) >= s.portPublication) s.port.set(f(w[i + 7]), f(w[i + 8]), f(w[i + 7]) + f(w[i + 9]), f(w[i + 8]) + f(w[i + 10]))
         return Link(s, w[i + 1] and 1 != 0, w[i + 1] and 2 != 0, w[i + 1] and ZOOM_FLAG != 0, w[i + 1] and DOUBLE_TAP_FLAG != 0)
     }
 
@@ -895,7 +898,15 @@ internal class Scrolling(private val view: ExactView) {
     }
 
     /** exact2's statement with a stream ([Native.scrollers]). */
-    fun told(w: IntArray) {
+    /** The publication each hit reply from exact2's own thread was read after ([Owner.under]), by the reply's identity;
+     * a reply not here was read at once, so it is the newest. */
+    private val replied = java.util.WeakHashMap<IntArray, Long>()
+
+    fun replied(w: IntArray, publication: Long) {
+        replied[w] = publication
+    }
+
+    fun told(w: IntArray, publication: Long = 0L) {
         scale = f(w[0])
         var i = 1
         val stated = HashSet<Int>()
@@ -912,7 +923,10 @@ internal class Scrolling(private val view: ExactView) {
             // A claimed scroller's record: its content painted past its offset, and its reached port, as the claim
             // moves them, which a touch's answer told only as it began
             s.claimX = if (claimed) f(w[i + 11]) else 0f; s.claimY = if (claimed) f(w[i + 12]) else 0f
-            if (claimed) s.port.set(f(w[i + 13]), f(w[i + 14]), f(w[i + 13]) + f(w[i + 15]), f(w[i + 14]) + f(w[i + 16]))
+            if (claimed) {
+                s.port.set(f(w[i + 13]), f(w[i + 14]), f(w[i + 13]) + f(w[i + 15]), f(w[i + 14]) + f(w[i + 16]))
+                s.portPublication = publication
+            }
             s.nowX = s.pointsX * scale; s.nowY = s.pointsY * scale
             s.minX = s.minPointsX * scale; s.minY = s.minPointsY * scale
             s.maxX = s.maxPointsX * scale; s.maxY = s.maxPointsY * scale
@@ -1324,7 +1338,8 @@ internal class Scrolling(private val view: ExactView) {
     /** [s]'s port moved with no move of its own: the indicators it shows take the port, their fade as it was. */
     private fun reframe(s: Scroller) {
         val w = s.port.width().roundToInt(); val h = s.port.height().roundToInt()
-        if (w <= 0 || h <= 0) return
+        // A port clipped to nothing shows no indicator
+        if (w <= 0 || h <= 0) return s.clearBar()
         s.bar?.let { fit(it, s, w, h, it.vertical) }
         s.barH?.let { fit(it, s, w, h, it.vertical) }
     }

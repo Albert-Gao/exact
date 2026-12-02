@@ -455,8 +455,9 @@ internal class Owner(private val hwbuf: Boolean, private val fast: Boolean, prio
     /** What is under a point of the view ([Native.under]), asked on the exact thread behind the touch that landed
      * there. [done] on the main thread with the answer, after the statement of the scrollers it names is published,
      * so the reader knows where each is before it decides anything. */
-    fun under(x: Float, y: Float, done: (IntArray) -> Unit) {
-        handler.post { val u = Native.under(x, y); produce(); postMain { done(u) } }
+    fun under(x: Float, y: Float, done: (IntArray, Long) -> Unit) {
+        // With the publication last made before the answer was read, whose later claim records outrank it
+        handler.post { val u = Native.under(x, y); val at = timerReports.publication; produce(); postMain { done(u, at) } }
     }
 
     /** [Native.snapsAround], on the exact thread; [done] on the main thread with the answer. */

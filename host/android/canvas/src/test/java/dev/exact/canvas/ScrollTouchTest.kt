@@ -46,7 +46,7 @@ class ScrollTouchTest {
         var moveSeq = 0
         val answers = ArrayDeque<(IntArray) -> Unit>()
         @Implementation fun __constructor__(hwbuf: Boolean, fast: Boolean, priority: Int, intent: (String) -> String?) {}
-        @Implementation fun under(x: Float, y: Float, done: (IntArray) -> Unit) { answers.addLast(done) }
+        @Implementation fun under(x: Float, y: Float, done: (IntArray, Long) -> Unit) { answers.addLast { done(it, Long.MAX_VALUE) } }
         /** Where exact2's word for a pair goes after each touch or finger sent, in order ([Native.paired]). */
         val sent = ArrayList<Paired?>()
         val paired get() = sent.lastOrNull()

@@ -869,6 +869,7 @@ impl<D: DataSource> Presenter<D> {
         let limits = self.collection_scroll_limits();
         let ids: Vec<ViewId> = self.reader.tracked.keys().copied().collect();
         let mut out = Vec::with_capacity(ids.len() * STATEMENT_WORDS);
+        let mut claimed = std::collections::BTreeSet::new();
         for id in ids {
             let Some(mut s) = self.scroller(id, &limits) else {
                 self.reader.tracked.remove(&id);
@@ -887,6 +888,9 @@ impl<D: DataSource> Presenter<D> {
             let painted_box = self.box_of(id);
             let claim = painted_box.as_ref().and_then(|b| b.claim);
             let released = claim.is_none() && self.reader.claimed.contains(&id);
+            if claim.is_some() {
+                claimed.insert(id);
+            }
             let displaced = claim.map_or((0., 0.), |c| c.displacement((0., 0.)));
             let record = claim.is_some() || released;
             let flags = self.reader_flags(&s) | if record { CLAIMED } else { 0 };
@@ -903,10 +907,7 @@ impl<D: DataSource> Presenter<D> {
                 out.extend(port.map(|v| bits(v * scale)));
             }
         }
-        let tracked: Vec<ViewId> = self.reader.tracked.keys().copied().collect();
-        self.reader.claimed = (tracked.into_iter())
-            .filter(|id| self.box_of(*id).is_some_and(|b| b.claim.is_some()))
-            .collect();
+        self.reader.claimed = claimed;
         if !missed && out == self.reader.last && scale == self.reader.last_scale {
             return None;
         }

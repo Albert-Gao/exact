@@ -63,6 +63,33 @@ class ScrollingTest {
         assertEquals(40, bar.atY)
     }
 
+    @Test fun aHitReplyReadBeforeAReleaseKeepsTheReleasedPort() {
+        // A claim's record at publication 1, its release at 2 with the port as laid out: a hit reply read at 1 keeps
+        // the released port, as does an ordinary statement after it
+        val f = Fixture(2)
+        f.down(); f.under(f.reply(0)); f.told(2)
+        fun record(top: Float, height: Float, publication: Long) = f.scrolling.told(intArrayOf(1f.toBits(), 1, 2 or 1024,
+            0, 0, 0, 0, 0, 500f.toBits(), 500f.toBits(), 0, 0, 0, 0, 0, top.toBits(), 200f.toBits(), height.toBits()), publication)
+        record(30f, 150f, 1L)
+        record(50f, 100f, 2L)
+        val reply = f.reply(0)
+        f.scrolling.replied(reply, 1L)
+        f.down(); f.under(reply)
+        assertEquals(50f, f.scroller().port.top)
+        f.told(2)
+        assertEquals(50f, f.scroller().port.top)
+        assertEquals(100f, f.scroller().port.height())
+    }
+
+    @Test fun aRecordThatClipsThePortToNothingClearsItsIndicator() {
+        val f = Fixture(2)
+        f.down(); f.under(f.reply(0)); f.told(2); f.indicate()
+        assertNotNull(f.scroller().bar)
+        f.scrolling.told(intArrayOf(1f.toBits(), 1, 2 or 1024, 0, 0, 0, 0, 0, 500f.toBits(), 500f.toBits(), 0, 0,
+            0, 0, 0, 30f.toBits(), 200f.toBits(), 0))
+        assertNull(f.scroller().bar)
+    }
+
     @Test fun hitPolicyIsAFallbackUntilStatementsArrive() {
         for (axis in listOf(1, 2)) {
             val f = Fixture(axis)
