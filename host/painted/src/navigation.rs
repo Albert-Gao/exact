@@ -395,6 +395,11 @@ impl Navigation {
             .collect()
     }
 
+    /// Hidden and inert for the route `id` as the stacks' projection last left it, before a split speaks for its list.
+    pub(crate) fn projected(&self, id: ViewId) -> (bool, bool) {
+        self.routes.get(&id).copied().unwrap_or_default()
+    }
+
     pub fn visibility(&self, kernel: &Kernel, id: ViewId) -> (bool, bool) {
         self.visibility_of(kernel, id, true)
     }

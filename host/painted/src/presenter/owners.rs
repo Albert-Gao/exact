@@ -79,7 +79,19 @@ impl<D: DataSource> Presenter<D> {
                     .unwrap_or((node.frame.width, node.frame.height));
                 (at.0, at.1, w, h)
             }
-            (None, Some(c)) => (c.0 - self.page.0, c.1 - self.page.1, c.2, c.3),
+            // A column moves with its split's holder, as the split places its panes (`place_split`)
+            (None, Some(c)) => {
+                let holder = split
+                    .and_then(|s| self.scroll.get(&s.within))
+                    .copied()
+                    .unwrap_or_default();
+                (
+                    c.0 - self.page.0 - holder.0,
+                    c.1 - self.page.1 - holder.1,
+                    c.2,
+                    c.3,
+                )
+            }
             (None, None) => {
                 let parent = (node.parent)
                     .and_then(|p| kernel.node(p))
@@ -120,10 +132,11 @@ impl<D: DataSource> Presenter<D> {
     }
 
     /// Under the owner layout (LLP 1123, stage 5): each route of the first navigation root's stacks that the shell shows
-    /// in the page, neither in a sheet nor in a split's column, which give it theirs, takes a block of its parent's size, the page's area it fills, as a route a
-    /// UIKit stack holds is laid out in its controller's view; so every route is an owner, and the kernel takes each
-    /// one's update, whose band its content root clears (D2, D3). Whether a block or an update changed, which a layout
-    /// follows here; each box's reach and each scroller's claim follow the layout (`sync_reach`).
+    /// in the page, neither in a sheet nor in a split's column, which give it theirs, takes a block of its parent's
+    /// size, the page's area it fills, as a route a UIKit stack holds is laid out in its controller's view; so every
+    /// route is an owner, and the kernel takes each one's update, whose band its content root clears (D2, D3). Whether a
+    /// block or an update changed, which a layout follows here; each box's reach and each scroller's claim follow the
+    /// layout (`sync_reach`).
     pub(crate) fn sync_owners(&mut self) -> bool {
         if !self.host.kernel().owner_layout() {
             return false;
@@ -166,7 +179,6 @@ impl<D: DataSource> Presenter<D> {
                 }
             }
         }
-        let updates = self.owner_updates();
         let kernel = self.host.runner_mut().kernel_mut();
         let mut changed = false;
         // The painted hosts draw one canvas: a route's block shows where the route lies in it
@@ -178,9 +190,8 @@ impl<D: DataSource> Presenter<D> {
                 .set_block_space(id, BlockSpace::Document)
                 .unwrap_or(false);
         }
-        for (id, update) in updates {
-            changed |= kernel.update_owner(id, update).unwrap_or(false);
-        }
+        let updates = self.owner_updates();
+        changed |= self.apply_owner_updates(updates);
         if changed {
             if let Err(e) = self.host.layout_unauthored() {
                 self.host.log(e);
@@ -189,6 +200,38 @@ impl<D: DataSource> Presenter<D> {
         }
         self.sync_reach();
         changed
+    }
+
+    /// `updates` applied; whether a layout is owed, as one is for an update whose change the geometry facts may read
+    /// only once a layout stands (`Kernel::facts_await_layout`).
+    fn apply_owner_updates(&mut self, updates: Vec<(ViewId, OwnerUpdate)>) -> bool {
+        let kernel = self.host.runner_mut().kernel_mut();
+        let mut owed = false;
+        for (id, update) in updates {
+            owed |= kernel.update_owner(id, update).unwrap_or(false);
+        }
+        owed || kernel.facts_await_layout()
+    }
+
+    /// Under the owner layout, the updates of the split's routes where its panes lie now, which a scroll of the
+    /// split's holder moves as it moves the panes (`place_split`); a layout where one is owed. Whether one was.
+    pub(crate) fn refresh_split_updates(&mut self) -> bool {
+        let split = self.host.navigation.split.active.as_ref();
+        let Some(s) = split.filter(|_| self.host.kernel().owner_layout()) else {
+            return false;
+        };
+        let routes = std::iter::once(s.root).chain(s.routes.iter().copied());
+        let updates = routes
+            .filter_map(|route| Some((route, self.route_update(route, Some(s), None)?)))
+            .collect();
+        let owed = self.apply_owner_updates(updates);
+        if owed {
+            if let Err(e) = self.host.layout_unauthored() {
+                self.host.log(e);
+            }
+            self.dirty = true;
+        }
+        owed
     }
 
     /// The window's software keyboard in the space of an owner at `origin` in the window: shown while the window's

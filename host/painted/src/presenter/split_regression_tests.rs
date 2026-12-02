@@ -805,7 +805,7 @@ component App"#;
         )
 }
 
-fn after(p: &mut Presenter<()>, ms: f64) {
+pub(super) fn after(p: &mut Presenter<()>, ms: f64) {
     let now = p.host.now() + ms;
     p.tick(now);
     p.frame();

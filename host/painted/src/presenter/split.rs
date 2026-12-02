@@ -59,8 +59,8 @@ impl Split {
     pub(crate) fn list(&self) -> Rect4 {
         (self.rect.0, self.rect.1, self.list_width, self.rect.3)
     }
-    /// Where the block `id` is laid out in lies, in page coordinates, where the split gives it one: a detail's pane,
-    /// and the list's column where the list has a block (`list_block`).
+    /// The page-space rectangle of the split's block for `id`: a detail's pane, or the list's column where the list
+    /// has a block (`list_block`).
     pub(crate) fn column(&self, id: ViewId) -> Option<Rect4> {
         match self.block(id) {
             true => Some(self.pane()),
@@ -523,10 +523,10 @@ impl<D: DataSource> Presenter<D> {
                 placeholder,
                 inert: stack.len() > routes.len() + 1,
                 list_block: kernel.owner_layout(),
-                // Hidden as navigation hides its last route, which the presentations over the split decide
-                hidden: self
-                    .host
-                    .route_visibility(*routes.last().unwrap_or(&root))
+                // Hidden as the stacks' projection hides its last route, which the presentations over the split decide,
+                // whatever the split last said for its list
+                hidden: (self.host.navigation)
+                    .projected(*routes.last().unwrap_or(&root))
                     .0,
                 routes,
                 chevrons,
@@ -748,8 +748,12 @@ impl<D: DataSource> Presenter<D> {
             // The list in its column, beside the detail as UIKit's primary column shows it: live, or not live under a
             // presentation, or not shown under one that hides the page
             if s.list_block {
-                // Its update, its band clipped to its column, before the trial lays it out
-                let update = self.route_update(s.root, Some(s), None);
+                // Its band clipped to its column, which the trial lays it out with; its update, whose configuration
+                // starts a fresh `observed-max`, from the owners' pass once the trial keeps the split, so a refused
+                // trial leaves the page's history whole
+                let band = self
+                    .route_update(s.root, Some(s), None)
+                    .and_then(|u| u.band);
                 let shown = match (s.hidden, s.inert) {
                     (true, _) => BlockShown::Hidden,
                     (false, true) => BlockShown::Under,
@@ -771,9 +775,7 @@ impl<D: DataSource> Presenter<D> {
                     .set_block_space(s.root, BlockSpace::Own)
                     .unwrap_or(false);
                 changed |= kernel.set_host_block_shown(s.root, shown);
-                if let Some(update) = update {
-                    changed |= kernel.update_owner(s.root, update).unwrap_or(false);
-                }
+                changed |= kernel.set_owner_band(s.root, band, &[]).unwrap_or(false);
             }
         }
         self.host.navigation.split.active = next.clone();

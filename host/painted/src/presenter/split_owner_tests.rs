@@ -1,7 +1,7 @@
 //! The split under the owner layout (LLP 1123 D2): its list is a pane in a
 //! block of its column beside the detail's pane, and each pane's band takes
 //! the window's unsafe sides only where the pane meets them.
-use super::regression::act;
+use super::regression::{act, after};
 use super::*;
 use exact_kernel::{BlockAxis, BlockShown};
 
@@ -329,4 +329,140 @@ fn under_the_owner_layout_the_list_is_hidden_where_navigation_hides_the_detail()
     );
     act(&mut p, "deeper", vec![]);
     assert_eq!(p.host.kernel().host_block_shown(home), BlockShown::Hidden);
+}
+
+/// A split with no detail is hidden under a full-screen route that hides the
+/// page and shown again when it goes, as the stacks' projection decides.
+#[test]
+fn under_the_owner_layout_a_list_with_no_detail_follows_a_full_screen_route_over_it() {
+    let source = (APP.replace("SPLIT", "")).replace(
+        r#"(e.name == "sheet" ? "modal" : "push")"#,
+        r#"(e.name == "sheet" ? "fullscreen" : "push")"#,
+    );
+    let mut p = owners(boot_source(1200., &source));
+    let home = id(&p, "route-home");
+    assert_eq!(
+        p.host.kernel().host_block_shown(home),
+        BlockShown::Alongside
+    );
+    act(&mut p, "sheet", vec![]);
+    assert_eq!(p.host.kernel().host_block_shown(home), BlockShown::Hidden);
+    act(&mut p, "back", vec![]);
+    assert_eq!(
+        p.host.kernel().host_block_shown(home),
+        BlockShown::Alongside
+    );
+}
+
+/// A split route's window map moves with a scroll of the split's holder, as
+/// its pane does.
+#[test]
+fn under_the_owner_layout_a_split_routes_window_map_follows_its_holders_scroll() {
+    let source = APP
+        .replace("SPLIT", "")
+        .replace("main navigationKey", "main overflow=\"auto\" testId=\"parent\" navigationKey")
+        .replace("input value=", "input id=\"editor\" value=")
+        .replace("component App", "shape Seen\n  available: bool\n  generation: number\n  frame: option<DOMRect>\ncomponent App")
+        .replace(
+            "  state value",
+            "  resource seen = exactGeometry(\"editor\", \"window\") as shape Seen\n  state seenY = -1\n  action look\n    seenY = match seen.frame { case some(f) => f.y, case none => -1 }\n  state value",
+        )
+        + "      box position=\"absolute\" top=1200 width=1 height=1\n";
+    let mut p = owners(boot_source(1200., &source));
+    tap(&mut p, "a");
+    let parent = id(&p, "parent");
+    p.wheel(parent, 0., 100.).unwrap();
+    assert_eq!(p.scroll_of(parent).1, 100.);
+    let painted = p.box_of(id(&p, "field-item")).unwrap().rect.1;
+    act(&mut p, "look", vec![]);
+    assert_eq!(
+        p.host.runner().slot("seenY"),
+        Some(&exact_runner::Value::Number(f64::from(painted)))
+    );
+}
+
+/// The trial lays the list out with the band of its column, not the page's:
+/// widened into a window whose right cutout reaches 50 points into the
+/// column, a list its padding widens to 302 points fits.
+#[test]
+fn under_the_owner_layout_the_trial_reads_the_band_its_column_meets() {
+    let source = rooted(r#"width="100%" height=800 padding=16 box-sizing="content-box""#);
+    let mut p = owners(boot_source(500., &source));
+    cut(&mut p, 1200., 0., 930.);
+    assert!(
+        !state(&mut p).is_null(),
+        "it fits the column its cutout narrows"
+    );
+}
+
+/// A zoom into a detail starts from where the detail lies, in its pane.
+#[test]
+fn under_the_owner_layout_a_zoom_into_a_split_detail_starts_at_its_pane() {
+    let source = (APP.replace("SPLIT", "280"))
+        .replace("main navigationKey", r#"main viewport-fit="cover" navigationKey"#)
+        .replace("column navigationKey=", r#"column navigationBar="none" navigationSource=(e.name == "item" ? "card" : "") navigationKey="#)
+        .replace("list testId=\"rows\"", "list id=\"card\" testId=\"rows\"");
+    let mut p = owners(boot_source(1200., &source));
+    cut(&mut p, 1200., 0., 0.);
+    tap(&mut p, "a");
+    p.frame();
+    let pane = split(&p).pane();
+    let (bounds, crossing) = p.zoom_bounds();
+    assert!(!bounds.is_empty(), "the detail zooms");
+    assert_eq!((bounds[0].0, bounds[0].2), (pane.0, pane.2));
+    let crossing = crossing.expect("the crossing runs");
+    assert_eq!(
+        (crossing.0, crossing.2),
+        (pane.0, pane.2),
+        "and starts there"
+    );
+}
+
+/// A flight into a detail an authored part scales aims at the detail's rest
+/// in its pane.
+#[test]
+fn under_the_owner_layout_a_flight_into_a_scaled_split_detail_aims_at_its_pane() {
+    let motion = "keyframes grow\n  from scale=\"0.5\"\nstyle Grows\n  ::view-transition-new\n    animation=\"grow 400ms linear both\"\ncomponent App";
+    let source = (APP.replace("SPLIT", "").replace("component App", motion))
+        .replace(
+            "testId=`route-${e.name}`",
+            "class=Grows background-color=\"#ffffff\" testId=`route-${e.name}`",
+        )
+        .replace(
+            "            list testId=\"rows\"",
+            "            box sharedElement=\"photo\" width=80 height=60 background-color=\"#ff0000\"\n            list testId=\"rows\"",
+        )
+        .replace(
+            "            button press=deeper height=48",
+            "            box sharedElement=\"photo\" width=400 height=300 background-color=\"#ff0000\" -exact-layout-transition=\"none\"\n            button press=deeper height=48",
+        );
+    let (p, error) = Presenter::boot_with_fixture_fonts(
+        &crate::test_plan(&source),
+        (),
+        (1200., 800.),
+        1.,
+        PathBuf::new(),
+        PainterChoice::Canvas,
+    )
+    .unwrap();
+    assert!(error.is_none(), "{error:?}");
+    let mut p = owners(p);
+    p.host_mut().flights.enabled = true;
+    after(&mut p, 16.);
+    tap(&mut p, "a");
+    after(&mut p, 200.);
+    let view = id(&p, "route-item");
+    let posed = (p.boxes().iter())
+        .filter(|b| b.id == view)
+        .last()
+        .unwrap()
+        .rect;
+    let rest = p.pane_frame(view).unwrap();
+    assert!(posed.2 < rest.width - 1.0, "{posed:?} is scaled");
+    let [sx, sy, x, y] = p.brush.shared.frames[0].unpose;
+    let aimed = (posed.0 * sx + x, posed.1 * sy + y);
+    assert!(
+        (aimed.0 - rest.x).abs() < 0.5 && (aimed.1 - rest.y).abs() < 0.5,
+        "{aimed:?} {rest:?}"
+    );
 }

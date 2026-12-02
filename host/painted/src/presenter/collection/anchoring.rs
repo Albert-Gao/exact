@@ -287,6 +287,8 @@ impl<D: DataSource> Presenter<D> {
             runner.scrolled(Some(*id), f64::from(*left), f64::from(*top));
         }
         self.place_split();
+        // The panes a scroll moved take their routes' window maps with them
+        self.refresh_split_updates();
     }
 }
 
