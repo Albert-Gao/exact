@@ -113,9 +113,13 @@ pub(super) struct Reader {
     last: Vec<i32>,
     #[cfg(any(target_os = "android", test))]
     last_scale: f32,
-    /// The scrollers the last statement gave a claim's record (LLP 1123 D14).
+    /// The scrollers with a live claim as of the last statement (LLP 1123 D14).
     #[cfg(any(target_os = "android", test))]
     claimed: std::collections::BTreeSet<ViewId>,
+    /// The scrollers whose claim was released, each with the serial of the picture it was released at: their
+    /// statements give their record until one reads a later picture, which shows their port as laid out.
+    #[cfg(any(target_os = "android", test))]
+    released: BTreeMap<ViewId, u64>,
     /// A move since the last statement did not land as the reader sent it
     /// (dropped, or stopped at an end): the reader draws it as sent until
     /// a stream acknowledges it.
@@ -167,8 +171,9 @@ const REFRESHING: i32 = 32;
 /// there zooms it (D5).
 const ZOOM: i32 = 256;
 const DOUBLE_TAP: i32 = 512;
-/// Bit 10, in a statement only: a claimed scroller (LLP 1123 D14), whose
-/// statement carries six more words, its claim's record.
+/// Bit 10, in a statement only: a scroller whose statement carries six more
+/// words, its claim's record (LLP 1123 D14): one with a live claim, or one whose
+/// claim was released, at no displacement, until a picture shows its port.
 #[cfg(any(target_os = "android", test))]
 const CLAIMED: i32 = 1024;
 #[cfg(any(target_os = "android", test))]
@@ -834,7 +839,7 @@ impl<D: DataSource> Presenter<D> {
     }
 
     /// The scrollers the reader knows, sent when they change or a rejected
-    /// move needs acknowledging. Nine words per scroller.
+    /// move needs acknowledging. Eleven words per scroller.
     /// Id, flags, revision, then pairs of float bits for the current logical
     /// offset in points, recorded offset in pixels, and logical maximum in
     /// points. A claimed scroller (flag [`CLAIMED`]) has its claim's record
@@ -869,10 +874,15 @@ impl<D: DataSource> Presenter<D> {
                 let pixel = |v| crate::paint::grid::device_pixel(v, scale) as f32;
                 (pixel(at.0), pixel(at.1))
             });
-            // A claim released since the last statement gives its record once more, at no displacement and the port
-            // as laid out, which the reader keeps from the record it was last given
+            // A claim released gives its record, at no displacement, until a statement reads a picture painted after
+            // the release, whose port is the one laid out: the reader keeps the port the last record gave it
             let claim = self.host.presented(id).scroll;
-            let released = claim.is_none() && self.reader.claimed.contains(&id);
+            if claim.is_none() && self.reader.claimed.contains(&id) {
+                (self.reader.released)
+                    .entry(id)
+                    .or_insert(self.boxes_serial);
+            }
+            let released = claim.is_none() && self.reader.released.contains_key(&id);
             let displaced = claim.map_or((0., 0.), |c| c.displacement((0., 0.)));
             let record = claim.is_some() || released;
             let flags = self.reader_flags(&s) | if record { CLAIMED } else { 0 };
@@ -895,6 +905,8 @@ impl<D: DataSource> Presenter<D> {
             .filter(|id| self.host.presented(**id).scroll.is_some())
             .copied()
             .collect();
+        let (serial, tracked) = (self.boxes_serial, &self.reader.tracked);
+        (self.reader.released).retain(|id, at| tracked.contains_key(id) && serial <= *at);
         if !missed && out == self.reader.last && scale == self.reader.last_scale {
             return None;
         }

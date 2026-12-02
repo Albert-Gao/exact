@@ -912,7 +912,14 @@ internal class Scrolling(private val view: ExactView) {
             // A claimed scroller's record: its content painted past its offset, and its reached port, as the claim
             // moves them, which a touch's answer told only as it began
             s.claimX = if (claimed) f(w[i + 11]) else 0f; s.claimY = if (claimed) f(w[i + 12]) else 0f
-            if (claimed) s.port.set(f(w[i + 13]), f(w[i + 14]), f(w[i + 13]) + f(w[i + 15]), f(w[i + 14]) + f(w[i + 16]))
+            if (claimed) {
+                val l = f(w[i + 13]); val t = f(w[i + 14]); val r = l + f(w[i + 15]); val b = t + f(w[i + 16])
+                // The indicators it shows follow its port, fading as they were
+                if (s.port.left != l || s.port.top != t || s.port.right != r || s.port.bottom != b) {
+                    s.port.set(l, t, r, b)
+                    reframe(s)
+                }
+            }
             s.nowX = s.pointsX * scale; s.nowY = s.pointsY * scale
             s.minX = s.minPointsX * scale; s.minY = s.minPointsY * scale
             s.maxX = s.maxPointsX * scale; s.maxY = s.maxPointsY * scale
@@ -1318,7 +1325,21 @@ internal class Scrolling(private val view: ExactView) {
         }
     }
 
+    /** [s]'s port moved with no move of its own: the indicators it shows take the port, their fade as it was. */
+    private fun reframe(s: Scroller) {
+        val w = s.port.width().roundToInt(); val h = s.port.height().roundToInt()
+        if (w <= 0 || h <= 0) return
+        s.bar?.let { fit(it, s, w, h, it.vertical) }
+        s.barH?.let { fit(it, s, w, h, it.vertical) }
+    }
+
     private fun configure(b: Indicator, s: Scroller, w: Int, h: Int, vertical: Boolean) {
+        fit(b, s, w, h, vertical)
+        b.wake()
+    }
+
+    /** [b] sized and placed on [s]'s port, [w] by [h], and its range and position set. */
+    private fun fit(b: Indicator, s: Scroller, w: Int, h: Int, vertical: Boolean) {
         b.vertical = vertical
         b.isVerticalScrollBarEnabled = vertical
         b.isHorizontalScrollBarEnabled = !vertical
@@ -1330,7 +1351,6 @@ internal class Scrolling(private val view: ExactView) {
         b.extentX = if (!vertical) w else 0
         b.extentY = if (vertical) h else 0
         b.atX = (s.at(true) - s.minX).roundToInt(); b.atY = (s.at(false) - s.minY).roundToInt()
-        b.wake()
     }
 
     private fun place(b: Indicator, s: Scroller) {

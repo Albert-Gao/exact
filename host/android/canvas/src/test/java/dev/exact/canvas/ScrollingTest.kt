@@ -35,6 +35,20 @@ class ScrollingTest {
         fun indicate() = indicate.invoke(scrolling, scroller())
     }
 
+    @Test fun aClaimsRecordMovesAVisibleIndicatorWithItsPort() {
+        // A statement whose claim's record gives the port 30 pixels lower and 150 tall, with no move of its own: the
+        // indicator already shown takes the new port
+        val f = Fixture(2)
+        f.down(); f.under(f.reply(0)); f.told(2); f.indicate()
+        val bar = f.scroller().bar!!
+        assertEquals(200, bar.height)
+        f.scrolling.told(intArrayOf(1f.toBits(), 1, 2 or 1024, 0, 0, 0, 0, 0, 500f.toBits(), 500f.toBits(), 0, 0,
+            0, 0, 0, 30f.toBits(), 200f.toBits(), 150f.toBits()))
+        assertSame(bar, f.scroller().bar)
+        assertEquals(150, bar.height)
+        assertEquals(f.view.top + 30f, bar.translationY)
+    }
+
     @Test fun hitPolicyIsAFallbackUntilStatementsArrive() {
         for (axis in listOf(1, 2)) {
             val f = Fixture(axis)
