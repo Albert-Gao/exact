@@ -180,6 +180,17 @@ const STATEMENT_WORDS: usize = 11;
 #[cfg(any(target_os = "android", test))]
 const CLAIM_WORDS: usize = 6;
 
+/// A scroller's port as its picture painted it: a claimed one's reached frame, which takes its hits (LLP 1123 D13),
+/// else its box, within its clip.
+fn painted_port(b: &crate::paint::PaintedBox) -> [f32; 4] {
+    let rect = if b.claim.is_some() {
+        b.for_hit().rect
+    } else {
+        b.rect
+    };
+    shown(rect, b.clip)
+}
+
 fn scrolls(o: Overflow) -> bool {
     matches!(o, Overflow::Scroll | Overflow::Auto)
 }
@@ -315,15 +326,8 @@ impl<D: DataSource> Presenter<D> {
                 s.axes = (s.axes.0 && open.0, s.axes.1 && open.1);
                 open = (open.0 && !cut.0, open.1 && !cut.1);
                 if s.axes.0 || s.axes.1 || zooms {
-                    // A scroller the picture shows claimed has its reached frame for its port, which takes its hits
-                    // (LLP 1123 D13)
                     if let Some(b) = self.box_of(id) {
-                        let rect = if b.claim.is_some() {
-                            b.for_hit().rect
-                        } else {
-                            b.rect
-                        };
-                        s.port = shown(rect, b.clip);
+                        s.port = painted_port(&b);
                     }
                     chain.push(s);
                 }
@@ -894,7 +898,7 @@ impl<D: DataSource> Presenter<D> {
                 .map(bits),
             );
             if record {
-                let port = painted_box.map_or([0.; 4], |b| shown(b.for_hit().rect, b.clip));
+                let port = painted_box.map_or([0.; 4], |b| painted_port(&b));
                 out.extend([displaced.0, displaced.1].map(bits));
                 out.extend(port.map(|v| bits(v * scale)));
             }

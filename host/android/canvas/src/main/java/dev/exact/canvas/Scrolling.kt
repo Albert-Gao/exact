@@ -912,8 +912,6 @@ internal class Scrolling(private val view: ExactView) {
             // A claimed scroller's record: its content painted past its offset, and its reached port, as the claim
             // moves them, which a touch's answer told only as it began
             s.claimX = if (claimed) f(w[i + 11]) else 0f; s.claimY = if (claimed) f(w[i + 12]) else 0f
-            // What its indicators show, before the record moves it
-            val shown = floatArrayOf(s.port.left, s.port.top, s.port.right, s.port.bottom, s.nowX, s.nowY, s.minX, s.minY, s.maxX, s.maxY)
             if (claimed) s.port.set(f(w[i + 13]), f(w[i + 14]), f(w[i + 13]) + f(w[i + 15]), f(w[i + 14]) + f(w[i + 16]))
             s.nowX = s.pointsX * scale; s.nowY = s.pointsY * scale
             s.minX = s.minPointsX * scale; s.minY = s.minPointsY * scale
@@ -928,9 +926,9 @@ internal class Scrolling(private val view: ExactView) {
             }
             s.rev = w[i + 2]
             s.told = true
-            // A claim's record that moved its port, its range or its offset moves the indicators it shows, with the
-            // whole statement applied, their fade as it was
-            if (claimed && !shown.contentEquals(floatArrayOf(s.port.left, s.port.top, s.port.right, s.port.bottom, s.nowX, s.nowY, s.minX, s.minY, s.maxX, s.maxY))) reframe(s)
+            // A claim's record refits the indicators it shows, with the whole statement applied (its port, its range, its
+            // offset and the travel it confirmed or dropped), their fade as it was
+            if (claimed) reframe(s)
             // A refresh this reader's pull began ends when the app's `refreshing` that followed it does.
             s.pull?.takeIf { it.spinning && !it.leaving }?.let { if (s.refreshing) s.seen = true else if (s.seen) unpull(s) }
             i += STATEMENT_WORDS + if (claimed) CLAIM_WORDS else 0

@@ -53,6 +53,14 @@ class ScrollingTest {
         assertEquals(750, bar.rangeY)
         assertEquals(150, bar.extentY)
         assertEquals(40, bar.atY)
+        // Travel the thumb showed ahead of a statement, which a new revision drops with the same port, range and
+        // offset: the thumb goes back to the stated offset
+        f.scroller().pendY = 20f
+        f.indicate()
+        assertEquals(60, bar.atY)
+        f.scrolling.told(intArrayOf(1f.toBits(), 1, 2 or 1024, 2, 0, 40f.toBits(), 0, 40f.toBits(), 500f.toBits(), 600f.toBits(), 0, 0,
+            0, 0, 0, 30f.toBits(), 200f.toBits(), 150f.toBits()))
+        assertEquals(40, bar.atY)
     }
 
     @Test fun hitPolicyIsAFallbackUntilStatementsArrive() {

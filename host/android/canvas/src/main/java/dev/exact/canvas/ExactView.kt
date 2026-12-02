@@ -383,7 +383,7 @@ class ExactView(context: Context, private val live: Boolean, private val onFirst
         val o = owner
         if (o == null) {
             Native.scrolled(id, dx, dy, rev)
-            Native.scrollers()?.let { scrolling.told(it) }
+            if (pendingStream == null) Native.scrollers()?.let { scrolling.told(it) } // Else its picture waits, as it does (`take`)
             step()
             return 0
         }
