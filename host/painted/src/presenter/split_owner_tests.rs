@@ -857,6 +857,46 @@ fn under_the_owner_layout_a_refusal_goes_once_its_list_could_fit() {
     assert!(!state(&mut p).is_null(), "a chevron takes none: it fits");
 }
 
+/// A list refused while a row's box was too wide, said with the edge past its
+/// column, is weighed again once the box narrows, though its root, its column,
+/// its update and its covers stay as they were, and fits.
+#[test]
+fn under_the_owner_layout_a_refusal_goes_once_a_descendant_narrows() {
+    let source = rooted(r#"width="max-content" height=800"#)
+        .replace(
+            r#"link href=path("item", "linked") height=48 testId="linked""#,
+            r#"link href=path("item", "linked") height=48 display="flex" flex-direction="row" testId="linked""#,
+        )
+        .replace(
+            "                text \"Linked\"",
+            "                box width=(wide ? 400 : 280) height=20 flex-shrink=0",
+        )
+        .replace(
+            "  state value",
+            "  state wide = true\n  action narrow\n    wide = false\n  state value",
+        );
+    let mut p = owners(boot_source(500., &source));
+    assert_eq!(p.resize(1200., 800.), None);
+    assert!(state(&mut p).is_null(), "a 400 px box: refused");
+    let logs = p.host.agent(r#"{"op":"logs"}"#);
+    let said = "its margin box spans 0 to 432 px of the column's 0 to 320 px: its end lies past the column";
+    assert!(logs.contains(said), "{logs}");
+    act(&mut p, "narrow", vec![]);
+    assert!(!state(&mut p).is_null(), "a 280 px box: it fits");
+}
+
+/// A refusal names each edge of the list's margin box that lies outside its
+/// column.
+#[test]
+fn a_refusal_names_the_edges_outside_the_column() {
+    let said = |start, end| outside_column(start, end, 320.);
+    assert_eq!(said(0., 320.), None);
+    assert!(said(-20., 280.).is_some_and(|s| s.ends_with("its start lies before the column")));
+    assert!(
+        said(-20., 340.).is_some_and(|s| s.ends_with("both of its edges lie outside the column"))
+    );
+}
+
 /// In a page fitted inside the window's safe area, a split's blocks take no
 /// band from the cutouts it is fitted away from, on their edges or the others.
 #[test]

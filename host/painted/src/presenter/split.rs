@@ -311,6 +311,20 @@ fn visit<D: DataSource>(runner: &Runner<D>, route: ViewId) -> Option<(u64, Strin
     Some((id, runner.visit_location(id)?))
 }
 
+/// Which edges of a list's margin box, spanning `start` to `end` in its column `width` wide, lie outside the column,
+/// said as a refusal says it, or none when it fits within half a point
+fn outside_column(start: f32, end: f32, width: f32) -> Option<String> {
+    let edges = match (start < -0.5, end > width + 0.5) {
+        (false, false) => return None,
+        (true, false) => "its start lies before the column",
+        (false, true) => "its end lies past the column",
+        (true, true) => "both of its edges lie outside the column",
+    };
+    Some(format!(
+        "its margin box spans {start} to {end} px of the column's 0 to {width} px: {edges}"
+    ))
+}
+
 fn within(kernel: &Kernel, mut id: ViewId, ancestor: ViewId) -> bool {
     loop {
         if id == ancestor {
@@ -675,15 +689,15 @@ impl<D: DataSource> Presenter<D> {
             if self.refused(s, basis, &update, &covers) {
                 return self.apply_split_to(None, None);
             }
-            let (content, fits) = self.weigh_list(s, &update, &covers)?;
-            if !fits {
+            let (start, end) = self.weigh_list(s, &update, &covers)?;
+            if let Some(why) = outside_column(start, end, s.list_width) {
                 let stamp = self.host.kernel().layout_stamp();
                 let weighing = Weighing {
                     update,
                     covers,
                     stamp,
                 };
-                self.refuse_split(s, basis, Some(weighing), content);
+                self.refuse_split(s, basis, Some(weighing), why);
                 return self.apply_split_to(None, None);
             }
             self.host.navigation.split.weighed = Some((s.clone(), update, covers.clone()));
@@ -816,7 +830,7 @@ impl<D: DataSource> Presenter<D> {
             };
             let content = root.frame.x + root.frame.width - cover - s.rect.0;
             if (content - s.list_width).abs() > 0.5 {
-                self.refuse_split(&s, basis, None, content);
+                self.refuse_split(&s, basis, None, format!("its content ends at {content} px"));
                 return self.apply_split_to(None, None);
             }
         }
@@ -912,8 +926,7 @@ impl<D: DataSource> Presenter<D> {
         })
     }
 
-    /// Under the owner layout, where the list's margin box ends in its column, and whether it lies inside the column:
-    /// the list weighed there with the block, the owner update `update` and the covers `covers` it would have, in a
+    /// Under the owner layout, where the list's margin box starts and ends in its column: the list weighed there with the block, the owner update `update` and the covers `covers` it would have, in a
     /// copy of the layout (`Kernel::measure_owner`, LLP 1123 D9, "Moving edges"), which gives a list that holds no
     /// block its first, so nothing it holds changes before the split is kept. Where the split, the update and the
     /// covers are those it was last kept with, its own layout is read.
@@ -922,18 +935,13 @@ impl<D: DataSource> Presenter<D> {
         s: &Split,
         update: &exact_kernel::OwnerUpdate,
         covers: &Covers,
-    ) -> Result<(f32, bool), String> {
-        let list_width = s.list_width;
-        let fits = |start: f32, end: f32| (end, start > -0.5 && end < list_width + 0.5);
+    ) -> Result<(f32, f32), String> {
         let kept = self.host.navigation.split.weighed.as_ref();
         if kept.is_some_and(|(k, u, c)| k == s && lays_out_alike(u, update) && c == covers) {
             let kernel = self.host.kernel();
             let root = kernel.node(s.root).ok_or("split list removed")?;
             let [_, right, _, left] = kernel.resolved_margins(root.key).unwrap_or_default();
-            return Ok(fits(
-                root.frame.x - left,
-                root.frame.x + root.frame.width + right,
-            ));
+            return Ok((root.frame.x - left, root.frame.x + root.frame.width + right));
         }
         #[cfg(test)]
         {
@@ -964,20 +972,20 @@ impl<D: DataSource> Presenter<D> {
             }
         };
         let [_, right, _, left] = measured.margin;
-        Ok(fits(
+        Ok((
             measured.origin.0 - left,
             measured.origin.0 + measured.border.0 + right,
         ))
     }
 
-    /// Refuse `s`, whose list's content ends at `content` in its column: kept against the list root's style, the
+    /// Refuse `s`, whose list does not fit its column for the reason `why`: kept against the list root's style, the
     /// viewport read before the trial and, under the owner layout, what it was weighed with, and said once.
     fn refuse_split(
         &mut self,
         s: &Split,
         basis: Option<Basis>,
         weighing: Option<Weighing>,
-        content: f32,
+        why: String,
     ) {
         let Some(root) = self.host.kernel().node(s.root) else {
             return;
@@ -1007,7 +1015,7 @@ impl<D: DataSource> Presenter<D> {
         }
         if self.host.navigation.split.logged.insert(key) {
             self.host.log(format!(
-                "split: route {} cannot narrow to its {} px column (its content ends at {content} px)",
+                "split: route {} cannot narrow to its {} px column ({why})",
                 s.root, s.list_width
             ));
         }
