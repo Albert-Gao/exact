@@ -1294,7 +1294,7 @@ export const classifications = [
   group("UI facts", ["subscription"], "current session, viewport, page or rendered geometry", "UI-owned",
     "The named painted adapter reads or updates the current Presenter through the runner or its Host forwarding API. runner/src/runner/viewport.rs and page.rs settle facts of the live session; these entries carry no app/account operation identity.", [
     ["painted:host/painted/src/presenter/events.rs", "Presenter::reader_module_sizes"],
-    ["painted:host/painted/src/presenter/arrange_geometry.rs", "Presenter::arrange_base Presenter::list_port"], ["painted:host/painted/src/presenter/reach.rs", "Presenter::shown_offset"],
+    ["painted:host/painted/src/presenter/arrange_geometry.rs", "Presenter::arrange_base Presenter::list_port"], ["painted:host/painted/src/presenter/reach.rs", "Presenter::set_scroll_claims Presenter::shown_offset"],
     ["painted:host/painted/src/presenter/preferences.rs", "Presenter::apply_scheme Presenter::midi_unavailable Presenter::scheme_of"],
     ["painted:host/painted/src/presenter/range_frame.rs", "Presenter::read_ranges"],
     ["painted:host/painted/src/presenter/split.rs",

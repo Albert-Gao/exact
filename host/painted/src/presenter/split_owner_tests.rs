@@ -994,8 +994,8 @@ fn under_the_owner_layout_a_scroll_that_moves_a_kept_lists_band_settles_its_reac
     assert_eq!(after.unwrap_or_default(), host);
 }
 
-/// A list column scrolled wholly past the window's edge takes none of the
-/// cutout there, and its strip again once scrolled back over it.
+/// A list column scrolled wholly past the window's left edge takes none of
+/// the cutouts there or at its top, and their strips again once scrolled back.
 #[test]
 fn under_the_owner_layout_a_list_scrolled_off_the_window_takes_no_band() {
     let source = rooted(r#"width="100%" height=800"#).replace(
@@ -1003,7 +1003,15 @@ fn under_the_owner_layout_a_list_scrolled_off_the_window_takes_no_band() {
         r#"main overflow-x="auto" testId="holder" viewport-fit="#,
     ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
     let mut p = owners(boot_source(500., &source));
-    cut(&mut p, 1200., 52., 0.);
+    p.serve_windows(Box::new(SplitSurface));
+    assert_eq!(p.serve_bars(Box::new(SplitSurface)), None);
+    let window = Window {
+        size: (1200., 800.),
+        cutout: [30., 0., 0., 52.],
+        ..Default::default()
+    };
+    assert_eq!(p.set_window(window), None);
+    p.frame();
     let (home, holder) = (id(&p, "route-home"), id(&p, "holder"));
     let left = |p: &Presenter<()>| {
         let updates = p.owner_updates();
@@ -1011,15 +1019,19 @@ fn under_the_owner_layout_a_list_scrolled_off_the_window_takes_no_band() {
             .iter()
             .find(|(v, _)| *v == home)
             .map(|(_, u)| u.clone());
-        update.and_then(|u| u.band).map(|b| b[3])
+        update.and_then(|u| u.band).map(|b| (b[0], b[3]))
     };
     p.wheel(holder, 400., 0.).unwrap();
-    assert_eq!(left(&p), Some(0.), "wholly off the window");
+    assert_eq!(
+        left(&p),
+        Some((0., 0.)),
+        "wholly off the window, on either edge"
+    );
     p.wheel(holder, -380., 0.).unwrap();
     assert_eq!(p.scroll_of(holder).0, 20.);
     assert_eq!(
         left(&p),
-        Some(72.),
+        Some((30., 72.)),
         "20 past the edge, the cutout's strip from its inner edge"
     );
 }

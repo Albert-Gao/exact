@@ -787,9 +787,10 @@ impl<D: DataSource> Presenter<D> {
         if changed || covers_changed {
             changed |= self.host.project_bars();
         }
-        // Where the split changes, the owners take their blocks and updates as it leaves them, before a layout or the
-        // stage reads them (LLP 1123 D2): the list its column's or its page's again, each pane its own
-        if old != next {
+        // Where the split changes or a split stands, the owners take their blocks and updates as it leaves them, before
+        // a layout or the stage reads them (LLP 1123 D2): the list its column's, the update it was just weighed with,
+        // or its page's again, each pane its own
+        if old != next || next.as_ref().is_some_and(|s| s.list_block) {
             changed |= self.stage_owners();
         }
         if !receipts.is_empty() {

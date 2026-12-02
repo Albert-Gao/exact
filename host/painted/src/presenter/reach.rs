@@ -57,9 +57,7 @@ impl<D: DataSource> Presenter<D> {
         for (id, reach) in boxes {
             changed |= self.set_box_reach(id, reach);
         }
-        for (id, claim) in scrollers {
-            changed |= self.set_scroll_claim(id, claim);
-        }
+        changed |= self.set_scroll_claims(scrollers);
         if outer {
             self.host.safe_area.settling = false;
             if std::mem::take(&mut self.host.safe_area.settle_again) {
@@ -106,17 +104,36 @@ impl<D: DataSource> Presenter<D> {
     /// `ScrollClaim::displacement` gives its CSS offset. The CSS offset stays as it was, clamped to the new range.
     /// Whether it changed; a change is painted in full.
     pub fn set_scroll_claim(&mut self, view: ViewId, claim: Option<([f32; 4], [f32; 4])>) -> bool {
-        let Some(key) = self.host.kernel().node(view).map(|n| n.key) else {
-            return false;
-        };
-        let claim = claim.map(|(reach, insets)| crate::safe_area::ScrollClaim { reach, insets });
+        self.set_scroll_claims(vec![(view, claim)])
+    }
+
+    /// [`Presenter::set_scroll_claim`] for each of `claims` together: every claim is set before any offset is
+    /// clamped, moved to a follower's end or published, so each scroller's offset settles against its own new range
+    /// and a pending anchor correction against every scroller's. A follower is the one at its end under its claim as
+    /// it was. Whether any changed.
+    pub(crate) fn set_scroll_claims(
+        &mut self,
+        claims: Vec<(ViewId, Option<([f32; 4], [f32; 4])>)>,
+    ) -> bool {
         // A follower at its end keeps it as the claim moves its range, as UIKit's writer keeps one (`ScrollInsetsIOS`)
-        let at_end = self.rests_at_end(view);
+        let claims: Vec<_> = (claims.into_iter())
+            .filter_map(|(view, claim)| {
+                let key = self.host.kernel().node(view)?.key;
+                let claim =
+                    claim.map(|(reach, insets)| crate::safe_area::ScrollClaim { reach, insets });
+                Some((view, key, claim, self.rests_at_end(view)))
+            })
+            .collect();
         let mut area = std::mem::take(&mut self.host.safe_area);
-        let changed = area.set_scroll_claim(self.host.kernel(), key, claim);
+        let changed: Vec<_> = (claims.into_iter())
+            .filter(|(_, key, claim, _)| area.set_scroll_claim(self.host.kernel(), *key, *claim))
+            .collect();
         self.host.safe_area = area;
-        if changed {
-            self.dirty = true;
+        if changed.is_empty() {
+            return false;
+        }
+        self.dirty = true;
+        for &(view, _, _, at_end) in &changed {
             // Moved as a clamp moves it, the list's own move, so a list's pending position moves with it
             if let Some(end) = at_end.then(|| self.end_of(view)).flatten() {
                 let before = self.scroll.get(&view).copied().unwrap_or_default();
@@ -124,17 +141,19 @@ impl<D: DataSource> Presenter<D> {
                 self.scroll.insert(view, after);
                 self.rebase_clamped_anchor(view, before, after);
             }
-            self.clamp_scroll();
-            // The runner's geometry follows at once, back to the CSS offset when released, which it may hold as none
+        }
+        self.clamp_scroll();
+        // The runner's geometry follows at once, back to the CSS offset when released, which it may hold as none
+        for &(view, _, claim, _) in &changed {
             let at = self.scroll.get(&view).copied().unwrap_or_default();
             let (x, y) = claim.map_or(at, |c| c.displacement(at));
             self.host
                 .runner_mut()
                 .scrolled(Some(view), f64::from(x), f64::from(y));
-            // A list's port, padding and range reach the runner at once, before any input reports them
-            self.queue_collections();
         }
-        changed
+        // A list's port, padding and range reach the runner at once, before any input reports them
+        self.queue_collections();
+        true
     }
 
     /// Tell the runner what list `view`'s claim covers of its reached port at its start and end on `axis`, its insets

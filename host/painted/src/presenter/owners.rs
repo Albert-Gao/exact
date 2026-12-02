@@ -50,6 +50,10 @@ impl<D: DataSource> Presenter<D> {
                 let shown = sheet
                     .and_then(|at| kernel.node(stack[at]))
                     .and_then(|m| Some((m.key, self.sheet_origin(m.key)?)));
+                // A route in a sheet the stage has not placed yet waits for its place, which its update carries
+                if sheet.is_some() && shown.is_none() {
+                    continue;
+                }
                 if let Some(update) = self.route_update(*route, split, shown) {
                     updates.push((*route, update));
                 }
@@ -131,11 +135,25 @@ impl<D: DataSource> Presenter<D> {
                 true => (inset - distance).clamp(0.0, extent),
                 false => 0.0,
             };
+            // A strip reaches an allocation that lies across the window on the other axis
+            let across = (ox < window.0 && ox + w > 0.0, oy < window.1 && oy + h > 0.0);
             let system = [
-                strip(env.top, oy, h),
-                strip(env.right, window.0 - ox - w, w),
-                strip(env.bottom, window.1 - oy - h, h),
-                strip(env.left, ox, w),
+                if across.0 { strip(env.top, oy, h) } else { 0.0 },
+                if across.1 {
+                    strip(env.right, window.0 - ox - w, w)
+                } else {
+                    0.0
+                },
+                if across.0 {
+                    strip(env.bottom, window.1 - oy - h, h)
+                } else {
+                    0.0
+                },
+                if across.1 {
+                    strip(env.left, ox, w)
+                } else {
+                    0.0
+                },
             ];
             let chrome = bars.chrome.get(&route).copied().unwrap_or_default();
             band = std::array::from_fn(|e| chrome[e].max(system[e]));
