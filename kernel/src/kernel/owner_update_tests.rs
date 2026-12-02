@@ -587,7 +587,8 @@ fn an_owner_weighed_in_another_allocation_takes_its_update_there_and_keeps_its_o
     // 3, 10 points tall, pads by its top observation under `observed-max` in 2, whose height
     // follows it in a block of at most 844. Configuration 1 holds 100 while the band is 50; in a
     // copy with configuration 2 and a 20-point band it pads by 20, and with configuration 1 by
-    // the 100 that configuration holds; the owner keeps its own, and nothing is reported
+    // the 100 that configuration holds; the owner keeps its own, and nothing is reported. A cover in
+    // the copy and a box weighed from no block of its own change nothing either
     let mut ops = create(3..=3);
     let track = [
         (StyleId::Height, "10"),
@@ -611,13 +612,33 @@ fn an_owner_weighed_in_another_allocation_takes_its_update_there_and_keeps_its_o
     assert_eq!(top(&k, 3), 100.0);
     let revision = k.facts_revision();
     let candidate = block(BlockAxis::Is(320.0), BlockAxis::AtMost(844.0));
-    let elsewhere = k.measure_owner(2, candidate, band(20.0, 2)).unwrap();
+    let elsewhere = k.measure_owner(2, candidate, band(20.0, 2), &[]).unwrap();
     assert_eq!(
         elsewhere.border.1, 30.0,
         "its configuration starts from its band"
     );
-    let here = k.measure_owner(2, candidate, band(20.0, 1)).unwrap();
+    let here = k.measure_owner(2, candidate, band(20.0, 1), &[]).unwrap();
     assert_eq!(here.border.1, 110.0, "the owner's holds its largest");
+    // Its covers too, and a box that holds no block yet, which the copy gives one
+    let covered = k.measure_owner(
+        2,
+        candidate,
+        band(20.0, 2),
+        &[(3, Some(crate::HostCover::Whole))],
+    );
+    assert_eq!(
+        covered.unwrap().border.1,
+        0.0,
+        "a box the cover replaces takes no room"
+    );
+    let unblocked = k.measure_owner(
+        3,
+        block(BlockAxis::Is(200.0), BlockAxis::AtMost(844.0)),
+        band(20.0, 3),
+        &[],
+    );
+    assert_eq!(unblocked.unwrap().border.0, 200.0);
+    assert_eq!(k.host_block(3), None, "and keeps none");
     assert_eq!(k.facts_revision(), revision, "nothing is reported");
     lay_out(&mut k);
     assert_eq!(top(&k, 3), 100.0, "the owner keeps its own");

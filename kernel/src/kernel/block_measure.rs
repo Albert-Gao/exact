@@ -1,7 +1,7 @@
 //! `Kernel::measure_block`: the size a block root would take in another block, laid out in a copy.
 
 use super::*;
-use crate::OwnerUpdate;
+use crate::{HostCover, OwnerUpdate};
 
 impl Kernel {
     /// The used size `view`'s subtree would have in `block`, had its host
@@ -29,29 +29,31 @@ impl Kernel {
         self.measure_in(view, block, None)
     }
 
-    /// [`Kernel::measure_block`] with `update` as the owner update `view`'s owner would have in
-    /// `block` (LLP 1123 D9, "Moving edges"): the copy takes it whole, its configuration holding
-    /// the largest band from the update's own where it is another, so a reader under
-    /// `observed-max` settles as it would once the host shows the owner there. A host deciding
-    /// whether to show an owner in an allocation weighs it so: the owner keeps every field and its
-    /// largest band until the host sends the update it decided on, and the geometry facts never
-    /// read the copy (D6). Refuses what [`Kernel::check_owner_update`] refuses.
+    /// [`Kernel::measure_block`] for the owner `view` would root in `block`, with what its host
+    /// would change with that block (LLP 1123 D9, "Moving edges"): `update`, the owner update it
+    /// would send, which the copy takes whole as [`Kernel::update_owner`] takes it, and `covers`,
+    /// the covers it would set or clear ([`Kernel::set_host_cover`]). A host deciding whether to
+    /// show an owner in an allocation weighs it so, and then gives the block, the covers and the
+    /// update together: until then the owner keeps every field, its largest band and its readers'
+    /// inputs, and the geometry facts never read the copy (D6). `view` may hold no block yet, as a
+    /// route the host has not made an owner. Refuses what [`Kernel::check_owner_update`] refuses.
     pub fn measure_owner(
         &mut self,
         view: ViewId,
         block: HostBlock,
         update: OwnerUpdate,
+        covers: &[(ViewId, Option<HostCover>)],
     ) -> Result<BlockMeasure, KernelError> {
         self.check_owner_update(view, &update)?;
-        self.measure_in(view, block, Some(update))
+        self.measure_in(view, block, Some((update, covers)))
     }
 
-    /// [`Kernel::measure_block`], with the owner update `update` applied in the copy.
+    /// [`Kernel::measure_block`], with a candidate owner update and covers applied in the copy.
     fn measure_in(
         &mut self,
         view: ViewId,
         block: HostBlock,
-        update: Option<OwnerUpdate>,
+        candidate: Option<(OwnerUpdate, &[(ViewId, Option<HostCover>)])>,
     ) -> Result<BlockMeasure, KernelError> {
         let slot = self
             .arena
@@ -61,7 +63,8 @@ impl Kernel {
         if !lengths.iter().all(|l| l.is_finite() && *l >= 0.0) {
             return Err(LayoutError::InvalidOffer.into());
         }
-        if !self.arena.blocks.holds(slot) {
+        // An owner is weighed from no block too: its first is the copy's
+        if candidate.is_none() && !self.arena.blocks.holds(slot) {
             return Err(
                 LayoutError::HostBlock("only a block's root is measured in a block").into(),
             );
@@ -113,8 +116,10 @@ impl Kernel {
                 false => self.segments_moved(slot),
             }
         }
-        let measured = match update {
-            Some(update) => (self.apply_owner_update(view, update))
+        let measured = match candidate {
+            Some((update, covers)) => (covers.iter())
+                .try_for_each(|(id, cover)| self.set_host_cover(*id, *cover))
+                .and_then(|_| self.apply_owner_update(view, update))
                 .and_then(|_| self.measure_trial(slot, node, block)),
             None => self.measure_trial(slot, node, block),
         };

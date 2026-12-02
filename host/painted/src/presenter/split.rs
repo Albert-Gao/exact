@@ -97,7 +97,9 @@ struct Refusal {
     style: exact_kernel::StyleProps,
     allocation: Rect4,
     basis: Basis,
-    columns: Vec<f32>,
+    /// Each column, with the owner update the list was weighed with there under the owner layout, whose band, keyboard,
+    /// segments and configuration its readers can read
+    columns: Vec<(f32, Option<exact_kernel::OwnerUpdate>)>,
 }
 
 /// What a trial's fit depends on besides the root's style and its allocation, which the split's own layout cannot
@@ -109,6 +111,9 @@ pub(super) struct Basis {
     sides: (f32, f32),
 }
 
+/// The covers a split gives, by node.
+type Covers = BTreeMap<NodeKey, (ViewId, HostCover)>;
+
 #[derive(Default)]
 pub(crate) struct State {
     pub active: Option<Split>,
@@ -118,6 +123,12 @@ pub(crate) struct State {
     actions: BTreeMap<ViewId, Association>,
     blocks: BTreeMap<NodeKey, ViewId>,
     pub(crate) covers: BTreeMap<NodeKey, (ViewId, HostCover)>,
+    /// Under the owner layout, the split last kept, with the update and covers its list was weighed with, while they
+    /// stand: the list's own layout is then the weighing
+    weighed: Option<(Split, exact_kernel::OwnerUpdate, Covers)>,
+    /// How many times a list has been weighed in a copy of the layout.
+    #[cfg(test)]
+    pub(super) weighings: u32,
     /// Presses from a row of the split's list, in order, each until its own commit's receipt is taken. A reload
     /// replaces the host and these with it; a runner dropped with a press still held drops its sender.
     presses: VecDeque<Pending>,
@@ -447,12 +458,15 @@ impl<D: DataSource> Presenter<D> {
             viewport,
             sides: (env.left, env.right),
         };
-        if (self.host.navigation.split.refused.get(&key)).is_some_and(|r| {
-            kernel.node(root).is_some_and(|n| r.style == *n.style)
-                && r.allocation == rect
-                && r.basis == basis
-                && r.columns.contains(&list_width)
-        }) {
+        // Under the owner layout a refusal is read where the list is weighed, against the update it would have
+        if !kernel.owner_layout()
+            && (self.host.navigation.split.refused.get(&key)).is_some_and(|r| {
+                kernel.node(root).is_some_and(|n| r.style == *n.style)
+                    && r.allocation == rect
+                    && r.basis == basis
+                    && r.columns.iter().any(|(width, _)| *width == list_width)
+            })
+        {
             return None;
         }
         if rect.2 < THRESHOLD || rect.2 < MIN_LIST + DIVIDER + MIN_DETAIL {
@@ -621,13 +635,26 @@ impl<D: DataSource> Presenter<D> {
     }
 
     fn apply_split_to(&mut self, next: Option<Split>, basis: Option<Basis>) -> Result<(), String> {
-        // Under the owner layout the list is weighed in its column before any of the split is shown
+        let covers = match &next {
+            Some(s) => self.split_covers(s)?,
+            None => BTreeMap::new(),
+        };
+        // Under the owner layout the list is weighed in its column, with the update and covers it would have there,
+        // before any of the split is shown (LLP 1123 D9, "Moving edges")
+        if next.as_ref().is_none_or(|s| !s.list_block) {
+            self.host.navigation.split.weighed = None;
+        }
         if let Some(s) = next.as_ref().filter(|s| s.list_block) {
-            let (content, fits) = self.weigh_list(s)?;
-            if !fits {
-                self.refuse_split(s, basis, content);
+            let update = (self.route_update(s.root, Some(s), None)).ok_or("split list removed")?;
+            if self.refused(s, basis, &update) {
                 return self.apply_split_to(None, None);
             }
+            let (content, fits) = self.weigh_list(s, &update, &covers)?;
+            if !fits {
+                self.refuse_split(s, basis, Some(update), content);
+                return self.apply_split_to(None, None);
+            }
+            self.host.navigation.split.weighed = Some((s.clone(), update, covers.clone()));
         }
         let old = self.host.navigation.split.active.clone();
         let mut changed = old != next;
@@ -663,62 +690,6 @@ impl<D: DataSource> Presenter<D> {
             .flat_map(|s| s.blocks())
             .filter_map(|id| Some((kernel.node(id)?.key, id)))
             .collect();
-        let mut covers = BTreeMap::new();
-        if let Some(s) = &next {
-            let root = kernel.node(s.root).ok_or("split list removed")?;
-            // A list in its column's block takes no cover to narrow it
-            if !s.list_block {
-                // The cover takes the route's content in from its right edge to the
-                // column's, so authored padding and border stay inside the column.
-                // The edge is where an auto width puts it in the containing block,
-                // not the route's frame: a cover wider than the box widens it. A
-                // width that does not end there is refused below.
-                let env = kernel.env_of(root.id);
-                let (env, style) = (&env, root.style);
-                let edge = if root.layout_position().is_out_of_flow() {
-                    s.rect.2
-                        - style.right.at_basis(env, s.rect.2)
-                        - style.margin_right.at_basis(env, s.rect.2)
-                } else {
-                    let parent = kernel.node(s.within).map(|n| n.key);
-                    let (pl, _, pr, _) =
-                        (parent.and_then(|key| kernel.layout_padding(key))).unwrap_or_default();
-                    let basis = (s.rect.2 - pl - pr).max(0.);
-                    pl + basis - style.margin_right.at_basis(env, basis)
-                };
-                let right = (edge - s.list_width).max(0.);
-                covers.insert(root.key, (s.root, HostCover::Edges([0., right, 0., 0.])));
-            }
-            if let Some(base) = s.base {
-                let mut at = Some(s.root);
-                let name = loop {
-                    let Some(node) = at.and_then(|id| kernel.node(id)) else {
-                        break "";
-                    };
-                    if let Some(name) = node.props.str(PropId::NavigationBack) {
-                        break name;
-                    }
-                    at = node.parent;
-                };
-                if !name.is_empty() {
-                    for key in kernel.find_by_id(name) {
-                        if let Some(n) = kernel
-                            .node_by_key(key)
-                            .filter(|n| within(kernel, n.id, base))
-                        {
-                            covers.insert(n.key, (n.id, HostCover::Whole));
-                        }
-                    }
-                }
-            }
-            // A list row's chevron takes no room, as the web's `display: none`
-            // has it, so what is beside it reaches the row's end.
-            for id in &s.chevrons {
-                if let Some(n) = kernel.node(*id) {
-                    covers.insert(n.key, (n.id, HostCover::Whole));
-                }
-            }
-        }
         let previous_blocks =
             std::mem::replace(&mut self.host.navigation.split.blocks, blocks.clone());
         let covers_changed = self.host.navigation.split.covers != covers;
@@ -784,6 +755,20 @@ impl<D: DataSource> Presenter<D> {
         if changed || covers_changed {
             changed |= self.host.project_bars();
         }
+        // The split's owners take their updates with their blocks, before a layout or the stage reads them (LLP 1123
+        // D2): the list the one it was weighed with, each pane's as the bars now stand
+        if let Some((s, update, _)) = self.host.navigation.split.weighed.clone() {
+            let kernel = self.host.runner_mut().kernel_mut();
+            changed |=
+                (kernel.update_owner(s.root, update)).map_err(|e| format!("split list: {e:?}"))?;
+            for id in s.blocks() {
+                if let Some(update) = self.route_update(id, Some(&s), None) {
+                    let kernel = self.host.runner_mut().kernel_mut();
+                    changed |= (kernel.update_owner(id, update))
+                        .map_err(|e| format!("split pane: {e:?}"))?;
+                }
+            }
+        }
         if !receipts.is_empty() {
             self.dirty = true;
             if let Some(error) = self.host.commit(&receipts, None) {
@@ -807,7 +792,7 @@ impl<D: DataSource> Presenter<D> {
             };
             let content = root.frame.x + root.frame.width - cover - s.rect.0;
             if (content - s.list_width).abs() > 0.5 {
-                self.refuse_split(&s, basis, content);
+                self.refuse_split(&s, basis, None, content);
                 return self.apply_split_to(None, None);
             }
         }
@@ -815,21 +800,108 @@ impl<D: DataSource> Presenter<D> {
         Ok(())
     }
 
-    /// Under the owner layout, where the list's margin box ends in its column, and whether it lies inside the column:
-    /// the list weighed there in a copy of the layout with the owner update it would have, its band and its
-    /// configuration's (`Kernel::measure_owner`, LLP 1123 D9, "Moving edges"), so nothing it holds changes before the
-    /// split is kept. A list that holds no block yet, before the owners' pass or in a navigator it does not visit, takes
-    /// its block in the page first, which it is weighed from.
-    fn weigh_list(&mut self, s: &Split) -> Result<(f32, bool), String> {
-        if self.host.kernel().host_block(s.root).is_none() {
-            if let Some(block) = self.page_block(s.root) {
-                let kernel = self.host.runner_mut().kernel_mut();
-                (kernel.set_host_block(s.root, Some(block)))
-                    .map_err(|e| format!("split block: {e:?}"))?;
-                (kernel.set_block_space(s.root, BlockSpace::Document))
-                    .map_err(|e| format!("split block: {e:?}"))?;
-                self.host.layout()?;
+    /// The covers `s` gives (by node): under the legacy layout the cover that narrows its list to its column; the
+    /// detail's Back control that the list's stack shows instead; and each list row's chevron, which takes no room.
+    fn split_covers(&self, s: &Split) -> Result<Covers, String> {
+        let kernel = self.host.kernel();
+        let mut covers = BTreeMap::new();
+        let root = kernel.node(s.root).ok_or("split list removed")?;
+        // A list in its column's block takes no cover to narrow it
+        if !s.list_block {
+            // The cover takes the route's content in from its right edge to the
+            // column's, so authored padding and border stay inside the column.
+            // The edge is where an auto width puts it in the containing block,
+            // not the route's frame: a cover wider than the box widens it. A
+            // width that does not end there is refused below.
+            let env = kernel.env_of(root.id);
+            let (env, style) = (&env, root.style);
+            let edge = if root.layout_position().is_out_of_flow() {
+                s.rect.2
+                    - style.right.at_basis(env, s.rect.2)
+                    - style.margin_right.at_basis(env, s.rect.2)
+            } else {
+                let parent = kernel.node(s.within).map(|n| n.key);
+                let (pl, _, pr, _) =
+                    (parent.and_then(|key| kernel.layout_padding(key))).unwrap_or_default();
+                let basis = (s.rect.2 - pl - pr).max(0.);
+                pl + basis - style.margin_right.at_basis(env, basis)
+            };
+            let right = (edge - s.list_width).max(0.);
+            covers.insert(root.key, (s.root, HostCover::Edges([0., right, 0., 0.])));
+        }
+        if let Some(base) = s.base {
+            let mut at = Some(s.root);
+            let name = loop {
+                let Some(node) = at.and_then(|id| kernel.node(id)) else {
+                    break "";
+                };
+                if let Some(name) = node.props.str(PropId::NavigationBack) {
+                    break name;
+                }
+                at = node.parent;
+            };
+            if !name.is_empty() {
+                for key in kernel.find_by_id(name) {
+                    if let Some(n) = kernel
+                        .node_by_key(key)
+                        .filter(|n| within(kernel, n.id, base))
+                    {
+                        covers.insert(n.key, (n.id, HostCover::Whole));
+                    }
+                }
             }
+        }
+        // A list row's chevron takes no room, as the web's `display: none`
+        // has it, so what is beside it reaches the row's end.
+        for id in &s.chevrons {
+            if let Some(n) = kernel.node(*id) {
+                covers.insert(n.key, (n.id, HostCover::Whole));
+            }
+        }
+        Ok(covers)
+    }
+
+    /// Whether the list of `s` was refused for its column while what it was weighed with stands: its style, its
+    /// allocation, the viewport and sides `basis` gives and the owner update `update` it would have.
+    fn refused(&self, s: &Split, basis: Option<Basis>, update: &exact_kernel::OwnerUpdate) -> bool {
+        let Some(root) = self.host.kernel().node(s.root) else {
+            return false;
+        };
+        (self.host.navigation.split.refused.get(&root.key)).is_some_and(|r| {
+            r.style == *root.style
+                && r.allocation == s.rect
+                && Some(r.basis) == basis
+                && (r.columns.iter())
+                    .any(|(width, u)| *width == s.list_width && u.as_ref() == Some(update))
+        })
+    }
+
+    /// Under the owner layout, where the list's margin box ends in its column, and whether it lies inside the column:
+    /// the list weighed there with the block, the owner update `update` and the covers `covers` it would have, in a
+    /// copy of the layout (`Kernel::measure_owner`, LLP 1123 D9, "Moving edges"), which gives a list that holds no
+    /// block its first, so nothing it holds changes before the split is kept. Where the split, the update and the
+    /// covers are those it was last kept with, its own layout is read.
+    fn weigh_list(
+        &mut self,
+        s: &Split,
+        update: &exact_kernel::OwnerUpdate,
+        covers: &Covers,
+    ) -> Result<(f32, bool), String> {
+        let list_width = s.list_width;
+        let fits = |start: f32, end: f32| (end, start > -0.5 && end < list_width + 0.5);
+        let kept = self.host.navigation.split.weighed.as_ref();
+        if kept.is_some_and(|(k, u, c)| k == s && u == update && c == covers) {
+            let kernel = self.host.kernel();
+            let root = kernel.node(s.root).ok_or("split list removed")?;
+            let [_, right, _, left] = kernel.resolved_margins(root.key).unwrap_or_default();
+            return Ok(fits(
+                root.frame.x - left,
+                root.frame.x + root.frame.width + right,
+            ));
+        }
+        #[cfg(test)]
+        {
+            self.host.navigation.split.weighings += 1;
         }
         let list = s.list();
         let block = HostBlock {
@@ -837,29 +909,40 @@ impl<D: DataSource> Presenter<D> {
             width: BlockAxis::Is(list.2),
             height: BlockAxis::Is(list.3),
         };
-        let update = (self.route_update(s.root, Some(s), None)).ok_or("split list removed")?;
+        // The covers the split would set, and clear where it gives them no more on a box a commit has not removed
+        let (live, kernel) = (&self.host.navigation.split.covers, self.host.kernel());
+        let cleared = (live.iter())
+            .filter(|(k, _)| !covers.contains_key(k) && kernel.node_by_key(**k).is_some());
+        let delta: Vec<_> = (covers.values().map(|(id, c)| (*id, Some(*c))))
+            .chain(cleared.map(|(_, (id, _))| (*id, None)))
+            .collect();
         let kernel = self.host.runner_mut().kernel_mut();
-        let measured = match kernel.measure_owner(s.root, block, update.clone()) {
+        let measured = match kernel.measure_owner(s.root, block, update.clone(), &delta) {
             Ok(measured) => measured,
             // Where a layout is owed first, once it stands
             Err(_) => {
                 self.host.layout()?;
                 let kernel = self.host.runner_mut().kernel_mut();
-                (kernel.measure_owner(s.root, block, update))
+                (kernel.measure_owner(s.root, block, update.clone(), &delta))
                     .map_err(|e| format!("split list: {e:?}"))?
             }
         };
         let [_, right, _, left] = measured.margin;
-        let (start, end) = (
+        Ok(fits(
             measured.origin.0 - left,
             measured.origin.0 + measured.border.0 + right,
-        );
-        Ok((end, start > -0.5 && end < s.list_width + 0.5))
+        ))
     }
 
-    /// Refuse `s`, whose list's content ends at `content` in its column: kept against the list root's style and the
-    /// viewport read before the trial, and said once.
-    fn refuse_split(&mut self, s: &Split, basis: Option<Basis>, content: f32) {
+    /// Refuse `s`, whose list's content ends at `content` in its column: kept against the list root's style, the
+    /// viewport read before the trial and, under the owner layout, the update it was weighed with, and said once.
+    fn refuse_split(
+        &mut self,
+        s: &Split,
+        basis: Option<Basis>,
+        update: Option<exact_kernel::OwnerUpdate>,
+        content: f32,
+    ) {
         let Some(root) = self.host.kernel().node(s.root) else {
             return;
         };
@@ -868,12 +951,11 @@ impl<D: DataSource> Presenter<D> {
         if let Some(basis) = basis {
             match refused.get_mut(&key) {
                 Some(r) if r.style == style && r.allocation == s.rect && r.basis == basis => {
-                    if !r.columns.contains(&s.list_width) {
-                        r.columns.push(s.list_width);
-                    }
+                    r.columns.retain(|(width, _)| *width != s.list_width);
+                    r.columns.push((s.list_width, update));
                 }
                 _ => {
-                    let columns = vec![s.list_width];
+                    let columns = vec![(s.list_width, update)];
                     let allocation = s.rect;
                     refused.insert(
                         key,

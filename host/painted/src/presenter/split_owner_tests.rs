@@ -124,11 +124,11 @@ fn under_the_owner_layout_each_pane_clears_only_the_cutout_on_its_outer_edge() {
     }
 }
 
-/// A split in a navigator the owners' pass does not visit still gives its
-/// list its column, and its back button the cover the list's stack takes.
-#[test]
-fn under_the_owner_layout_a_split_in_another_navigator_gives_its_list_its_column() {
-    let source = APP.replace("SPLIT", "")
+/// `APP`'s split, its routes placed by `placement`, in a navigator the owners'
+/// pass does not visit: the first is another, which a test op makes so after
+/// the plan's checks.
+fn in_another_navigator(placement: &str) -> Presenter<()> {
+    let source = (APP.replace("SPLIT", "")).replace("position=\"absolute\" inset=0", placement)
         .replace("  view\n    main", "  view\n    column navigationBack=\"other-back\"\n      text \"Other navigator\"\n    main")
         .replace("            header", "            button id=\"other-back\" press=back testId=\"wrong-back\"\n              text \"Other Back\"\n            header");
     let source = source
@@ -151,6 +151,15 @@ fn under_the_owner_layout_a_split_in_another_navigator_gives_its_list_its_column
     let home = id(&p, "route-home");
     p.host.navigation.stack = Some(vec![home]);
     assert_eq!(p.after_commit(), None);
+    p
+}
+
+/// A split in a navigator the owners' pass does not visit still gives its
+/// list its column, and its back button the cover the list's stack takes.
+#[test]
+fn under_the_owner_layout_a_split_in_another_navigator_gives_its_list_its_column() {
+    let mut p = in_another_navigator("position=\"absolute\" inset=0");
+    let home = id(&p, "route-home");
     act(&mut p, "open", vec![exact_runner::Value::str("a")]);
     let item = id(&p, "route-item");
     p.host.navigation.stack = Some(vec![home, item]);
@@ -412,18 +421,22 @@ fn under_the_owner_layout_a_zoom_into_a_split_detail_starts_at_its_pane() {
         .replace("column navigationKey=", r#"column navigationBar="none" navigationSource=(e.name == "item" ? "card" : "") navigationKey="#)
         .replace("list testId=\"rows\"", "list id=\"card\" testId=\"rows\"");
     let mut p = owners(boot_source(1200., &source));
-    cut(&mut p, 1200., 0., 0.);
+    // A cutout the detail's pane meets on its right, there before the detail comes
+    cut(&mut p, 1200., 0., 52.);
     tap(&mut p, "a");
     p.frame();
     let pane = split(&p).pane();
+    let cleared = (pane.0, pane.2 - 52.);
+    let item = p.host.kernel().node(id(&p, "route-item")).unwrap().frame;
+    assert_eq!(item.width, cleared.1, "the detail clears it");
     let (bounds, crossing) = p.zoom_bounds();
     assert!(!bounds.is_empty(), "the detail zooms");
-    assert_eq!((bounds[0].0, bounds[0].2), (pane.0, pane.2));
+    assert_eq!((bounds[0].0, bounds[0].2), cleared);
     let crossing = crossing.expect("the crossing runs");
     assert_eq!(
         (crossing.0, crossing.2),
-        (pane.0, pane.2),
-        "and starts there"
+        cleared,
+        "and starts there, cleared"
     );
 }
 
@@ -680,4 +693,116 @@ fn under_the_owner_layout_a_page_routes_window_map_follows_the_documents_scroll(
     p.wheel_at(250., 700., 0., 100.);
     assert_eq!(p.page.1, 100., "the document scrolls");
     seen_where_painted(&mut p, "rows");
+}
+
+/// A list a split's candidate covers the chevron of, so its widest row fits
+/// its column, is weighed with that cover: it splits.
+#[test]
+fn under_the_owner_layout_a_list_is_weighed_with_the_covers_its_split_gives() {
+    let source = rooted(r#"width="max-content" height=800"#)
+        .replace(
+            r#"link href=path("item", "linked") height=48 testId="linked""#,
+            r#"link href=path("item", "linked") height=48 display="flex" flex-direction="row" testId="linked""#,
+        )
+        // 280 points and the row's padding fit the 320-point column; its 16-point chevron would not
+        .replace("                text \"Linked\"", "                box width=280 height=20 flex-shrink=0");
+    // Too narrow to split until the owner layout is on, so its weighing is the owner layout's
+    let mut p = owners(boot_source(500., &source));
+    assert_eq!(p.resize(1200., 800.), None);
+    assert!(!state(&mut p).is_null(), "its chevron covered, it fits");
+    assert_eq!(cover(&p, id(&p, "chevron")), Some(HostCover::Whole));
+}
+
+/// A list refused for a column is weighed for it once while what it was
+/// weighed with stands, and a kept split's list is read from its own layout.
+#[test]
+fn under_the_owner_layout_a_list_is_weighed_once_for_each_column() {
+    let source = APP
+        .replace("\"SPLIT\"", "column")
+        .replace("  state value = \"\"", "  state value = \"\"\n  state column = \"split\"")
+        .replace(
+            "  action back\n",
+            "  action narrower\n    column = \"250\"\n  action default\n    column = \"split\"\n  action back\n",
+        )
+        .replace(
+            "position=\"absolute\" inset=0 testId",
+            "position=\"absolute\" inset=0 min-width=400 testId",
+        );
+    let mut p = owners(boot_source(1200., &source));
+    let weighed = |p: &Presenter<()>| p.host.navigation.split.weighings;
+    let first = weighed(&p);
+    assert!(state(&mut p).is_null() && first > 0, "refused for 320");
+    act(&mut p, "narrower", vec![]);
+    assert_eq!(weighed(&p), first + 1, "weighed for 250");
+    act(&mut p, "default", vec![]);
+    act(&mut p, "narrower", vec![]);
+    assert_eq!(weighed(&p), first + 1, "and for neither again");
+    // Kept, it is read from its own layout
+    let mut p = owners(boot(1200., ""));
+    assert!(!state(&mut p).is_null());
+    let kept = weighed(&p);
+    for _ in 0..3 {
+        act(&mut p, "change", vec![exact_runner::Value::str("x")]);
+    }
+    assert_eq!(weighed(&p), kept, "a kept split is not weighed again");
+}
+
+/// A split's placeholder below its navigator's top margin, in a page that
+/// covers the window, takes none of a top cutout it lies below.
+#[test]
+fn under_the_owner_layout_a_placeholder_below_its_navigators_margin_takes_no_top_cutout() {
+    let source = (APP.replace("SPLIT", ""))
+        .replace(
+            "main navigationKey",
+            r#"main viewport-fit="cover" margin-top=80 navigationKey"#,
+        )
+        .replace(
+            r#"width="100%" height="100%""#,
+            r#"width="100%" height=720"#,
+        );
+    let mut p = owners(boot_source(1200., &source));
+    p.serve_windows(Box::new(SplitSurface));
+    assert_eq!(p.serve_bars(Box::new(SplitSurface)), None);
+    let window = Window {
+        size: (1200., 800.),
+        cutout: [52., 0., 0., 0.],
+        ..Default::default()
+    };
+    assert_eq!(p.set_window(window), None);
+    p.frame();
+    assert!(!state(&mut p).is_null());
+    assert_eq!(split(&p).pane().1, 80., "the pane lies below the cutout");
+    let empty = p.box_of(id(&p, "empty")).unwrap().rect;
+    assert_eq!(empty.1, 80., "{empty:?}");
+}
+
+/// A list refused when it held no block keeps none: it was weighed in a copy
+/// of the layout, so its navigator's layout is as it was.
+#[test]
+fn under_the_owner_layout_a_list_refused_from_no_block_keeps_none() {
+    let mut p = in_another_navigator("width=600 height=400");
+    let home = id(&p, "route-home");
+    assert!(state(&mut p).is_null(), "refused");
+    assert_eq!(block(&p, home), None);
+    assert!(p.host.agent(r#"{"op":"logs"}"#).contains("cannot narrow"));
+}
+
+/// A split whose covered chevron a commit removes is weighed again without
+/// it, the cover gone with the box.
+#[test]
+fn under_the_owner_layout_a_split_follows_a_covered_chevron_a_commit_removes() {
+    let source = (APP.replace("SPLIT", ""))
+        .replace(
+            "                image \"symbol:forward-chevron\" width=16 height=16 testId=\"chevron\"",
+            "                if chevron\n                  image \"symbol:forward-chevron\" width=16 height=16 testId=\"chevron\"",
+        )
+        .replace(
+            "  state value",
+            "  state chevron = true\n  action drop\n    chevron = false\n  state value",
+        );
+    let mut p = owners(boot_source(1200., &source));
+    assert!(!split(&p).chevrons.is_empty());
+    act(&mut p, "drop", vec![]);
+    assert!(!state(&mut p).is_null());
+    assert!(split(&p).chevrons.is_empty(), "the split without it");
 }

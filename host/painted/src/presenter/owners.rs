@@ -21,9 +21,10 @@ use exact_runner::DataSource;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl<D: DataSource> Presenter<D> {
-    /// The update of each route in the first navigation root's stacks as of the last commit, and of a split's
-    /// placeholder, as the shell lays them out: its band, its map into the window (a translation to where it lies),
-    /// and its configuration's identity. A route that has left its stack has no update.
+    /// The update of each route in the first navigation root's stacks as of the last commit, and of each block the
+    /// active split holds (its list's, its panes' and its placeholder's) wherever its navigator is, as the shell lays
+    /// them out: its band, its map into the window (a translation to where it lies), and its configuration's identity.
+    /// A route that has left its stack has no update.
     pub fn owner_updates(&self) -> Vec<(ViewId, OwnerUpdate)> {
         let kernel = self.host.kernel();
         let roots = self.host.roots();
@@ -112,18 +113,24 @@ impl<D: DataSource> Presenter<D> {
                 )
             }
         };
-        let mut band =
-            (bars.bands.get(&route).copied()).unwrap_or([env.top, env.right, env.bottom, env.left]);
-        // A split route meets the window's unsafe sides only where its column does
-        if let Some(c) = column {
-            band[3] = (env.left - c.0.max(0.0)).max(0.0);
-            band[1] = (env.right - (self.viewport.0 - c.0 - c.2)).max(0.0);
+        let page = self.page_origin();
+        let (ox, oy) = (page.0 + x, page.1 + y);
+        let barred_band = bars.bands.get(&route).copied();
+        let mut band = barred_band.unwrap_or([env.top, env.right, env.bottom, env.left]);
+        // A split's block meets the window's unsafe sides only where its column does, and one with no bars of its own
+        // the window's top and bottom too, as a pane below a navigator's margin misses a top cutout
+        if column.is_some() {
+            let window = (self.viewport.0, self.viewport.1);
+            band[3] = (env.left - ox.max(0.0)).max(0.0);
+            band[1] = (env.right - (window.0 - ox - w)).max(0.0);
+            if barred_band.is_none() {
+                band[0] = (env.top - oy.max(0.0)).max(0.0);
+                band[2] = (env.bottom - (window.1 - oy - h)).max(0.0);
+            }
         }
         let bar_route = bars.routes.iter().find(|r| r.route == route);
         let barred = bar_route.is_some();
         let subtitled = bar_route.is_some_and(|r| r.subtitle.is_some());
-        let page = self.page_origin();
-        let (ox, oy) = (page.0 + x, page.1 + y);
         let placed = match (shown, column) {
             (Some(_), _) => Placed::Sheet,
             (None, Some(c)) => Placed::Column(c),
