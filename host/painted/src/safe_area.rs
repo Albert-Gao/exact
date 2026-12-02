@@ -119,7 +119,6 @@ impl SafeArea {
         self.scrollers
             .retain(|k, _| kernel.node_by_key(*k).is_some());
         let finite = |c: &ScrollClaim| c.reach.iter().chain(&c.insets).all(|v| v.is_finite());
-        // A claim that moves nothing is none: a claimed scroller's rows are painted again each frame
         let moves = |c: &ScrollClaim| c.reach.iter().chain(&c.insets).any(|v| *v != 0.0);
         let claim = claim.filter(|c| finite(c) && c.reach.iter().all(|v| *v >= 0.0) && moves(c));
         let changed = match claim {

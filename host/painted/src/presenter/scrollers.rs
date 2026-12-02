@@ -113,6 +113,9 @@ pub(super) struct Reader {
     last: Vec<i32>,
     #[cfg(any(target_os = "android", test))]
     last_scale: f32,
+    /// The scrollers the last statement gave a claim's record (LLP 1123 D14).
+    #[cfg(any(target_os = "android", test))]
+    claimed: std::collections::BTreeSet<ViewId>,
     /// A move since the last statement did not land as the reader sent it
     /// (dropped, or stopped at an end): the reader draws it as sent until
     /// a stream acknowledges it.
@@ -866,8 +869,13 @@ impl<D: DataSource> Presenter<D> {
                 let pixel = |v| crate::paint::grid::device_pixel(v, scale) as f32;
                 (pixel(at.0), pixel(at.1))
             });
+            // A claim released since the last statement gives its record once more, at no displacement and the port
+            // as laid out, which the reader keeps from the record it was last given
             let claim = self.host.presented(id).scroll;
-            let flags = self.reader_flags(&s) | if claim.is_some() { CLAIMED } else { 0 };
+            let released = claim.is_none() && self.reader.claimed.contains(&id);
+            let displaced = claim.map_or((0., 0.), |c| c.displacement((0., 0.)));
+            let record = claim.is_some() || released;
+            let flags = self.reader_flags(&s) | if record { CLAIMED } else { 0 };
             out.extend([id as i32, flags, rev as i32]);
             out.extend(
                 [
@@ -875,8 +883,7 @@ impl<D: DataSource> Presenter<D> {
                 ]
                 .map(bits),
             );
-            if let Some(c) = claim {
-                let displaced = c.displacement((0., 0.));
+            if record {
                 let port = self
                     .box_of(id)
                     .map_or([0.; 4], |b| shown(b.for_hit().rect, b.clip));
@@ -884,6 +891,10 @@ impl<D: DataSource> Presenter<D> {
                 out.extend(port.map(|v| bits(v * scale)));
             }
         }
+        self.reader.claimed = (self.reader.tracked.keys())
+            .filter(|id| self.host.presented(**id).scroll.is_some())
+            .copied()
+            .collect();
         if !missed && out == self.reader.last && scale == self.reader.last_scale {
             return None;
         }

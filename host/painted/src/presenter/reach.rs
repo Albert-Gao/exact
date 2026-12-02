@@ -73,7 +73,7 @@ impl<D: DataSource> Presenter<D> {
         let mut area = std::mem::take(&mut self.host.safe_area);
         let changed = area.set_reach(self.host.kernel(), key, reach);
         self.host.safe_area = area;
-        self.dirty |= changed;
+        self.repaint_reach(key, changed);
         changed
     }
 
@@ -88,7 +88,7 @@ impl<D: DataSource> Presenter<D> {
         let mut area = std::mem::take(&mut self.host.safe_area);
         let changed = area.set_extension(self.host.kernel(), key, extension);
         self.host.safe_area = area;
-        self.dirty |= changed;
+        self.repaint_reach(key, changed);
         changed
     }
 
@@ -107,8 +107,8 @@ impl<D: DataSource> Presenter<D> {
         let mut area = std::mem::take(&mut self.host.safe_area);
         let changed = area.set_scroll_claim(self.host.kernel(), key, claim);
         self.host.safe_area = area;
+        self.repaint_reach(key, changed);
         if changed {
-            self.dirty = true;
             // Moved as a clamp moves it, the list's own move, so a list's pending position moves with it
             if let Some(end) = at_end.then(|| self.end_of(view)).flatten() {
                 let before = self.scroll.get(&view).copied().unwrap_or_default();
@@ -184,6 +184,15 @@ impl<D: DataSource> Presenter<D> {
             shown.insert(id, claim.displacement(at));
         }
         Some(shown)
+    }
+
+    /// Paint the box `key` again where its reach, extension or claim `changed`, the kept row it is in included, whose
+    /// recording drew it as it was.
+    fn repaint_reach(&mut self, key: exact_kernel::NodeKey, changed: bool) {
+        if changed {
+            self.dirty = true;
+            self.host.row_dirty.node(key);
+        }
     }
 
     /// Drop the reach of the views `renewed`, which a commit made new.
