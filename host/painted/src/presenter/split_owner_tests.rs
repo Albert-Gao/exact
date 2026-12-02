@@ -1067,3 +1067,44 @@ fn under_the_owner_layout_a_kept_splits_placeholder_receipt_lays_out_with_its_ne
     );
     assert!(!p.host.kernel().facts_await_layout());
 }
+
+/// A claim that moves where the window shows a split's holder at a fixed offset settles the owners again once every
+/// claim is set: a content inset of 20 on the holder moves its content, the list's column with it, 20 to the right,
+/// and the list's window map and band follow.
+#[test]
+fn under_the_owner_layout_a_claim_that_moves_a_splits_holder_settles_its_owners_again() {
+    let source = rooted(r#"width="100%" height=800"#).replace(
+        "main viewport-fit=",
+        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+    ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
+    let mut p = owners(boot_source(500., &source));
+    p.serve_windows(Box::new(SplitSurface));
+    assert_eq!(p.serve_bars(Box::new(SplitSurface)), None);
+    let window = Window {
+        size: (1200., 800.),
+        cutout: [0., 0., 0., 52.],
+        ..Default::default()
+    };
+    assert_eq!(p.set_window(window), None);
+    p.frame();
+    let (home, holder) = (id(&p, "route-home"), id(&p, "holder"));
+    let map_x = |p: &Presenter<()>| p.host.kernel().window_map(home).map(|m| m.0[4]);
+    let (shown, mapped) = (p.shown_scroll(holder), map_x(&p));
+    let mut patch = exact_kernel::StyleProps::default().with_rows(|rows| {
+        rows.rare.scroll_content_inset_left = exact_kernel::Dimension::Points(20.);
+    });
+    patch
+        .mask
+        .set(exact_kernel::StyleId::ScrollContentInsetLeft);
+    p.host.apply_test_ops(&[exact_kernel::Op::SetStyle {
+        id: holder,
+        patch: Box::new(patch),
+    }]);
+    p.host.layout().unwrap();
+    p.sync_owners();
+    assert_eq!(p.scroll_of(holder), (0., 0.), "the CSS offset stays");
+    assert_eq!(p.shown_scroll(holder), (shown.0 - 20., shown.1));
+    assert_eq!(map_x(&p), mapped.map(|x| x + 20.), "the list's window map");
+    // Its column 20 in, the list clears the cutout's remaining 32 points and is painted where it was
+    assert_eq!(p.box_of(id(&p, "rows")).unwrap().rect.0, 52.);
+}

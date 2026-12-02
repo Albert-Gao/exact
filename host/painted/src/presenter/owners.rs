@@ -71,6 +71,31 @@ impl<D: DataSource> Presenter<D> {
         updates
     }
 
+    /// Under the owner layout, give the route of the sheet `modal` its update where the sheet shows it at `origin`, so
+    /// the stage measures it with its band, which no stop of the sheet moves (LLP 1123 D3)
+    pub(super) fn give_sheet_update(
+        &mut self,
+        route: ViewId,
+        modal: exact_kernel::NodeKey,
+        origin: (f32, f32),
+    ) {
+        if !self.host.kernel().owner_layout() {
+            return;
+        }
+        let split = self.host.navigation.split.active.as_ref();
+        let Some(update) = self.route_update(route, split, Some((modal, origin))) else {
+            return;
+        };
+        if let Err(e) = self
+            .host
+            .runner_mut()
+            .kernel_mut()
+            .update_owner(route, update)
+        {
+            self.host.log(format!("sheet update: {e:?}"));
+        }
+    }
+
     /// The update of `route`, a route of `split` or in the sheet `shown` gives (its modal and the sheet's origin), or
     /// else in the page: its allocation is its column, the sheet's block or its parent's box, where the shell shows it,
     /// and its owner space starts at that allocation's origin, the route lying in it where the band clears.

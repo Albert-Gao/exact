@@ -143,8 +143,10 @@ impl<D: DataSource> Presenter<D> {
             }
         }
         self.clamp_scroll();
-        // The runner's geometry follows at once, back to the CSS offset when released, which it may hold as none
-        for &(view, _, claim, _) in &changed {
+        // The runner's geometry follows the claim as set at once, back to the CSS offset when released, which it may
+        // hold as none
+        for &(view, key, _, _) in &changed {
+            let claim = self.host.safe_area.scroll_claim(key);
             let at = self.scroll.get(&view).copied().unwrap_or_default();
             let (x, y) = claim.map_or(at, |c| c.displacement(at));
             self.host

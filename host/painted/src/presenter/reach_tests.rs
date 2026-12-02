@@ -498,7 +498,7 @@ fn an_extension_meets_the_box_on_the_pixel_grid_and_skips_a_clipping_box() {
 }
 
 /// The runner's geometry follows a claim at once and goes back to the CSS offset when it is released, for a scroller
-/// that has never scrolled too.
+/// that has never scrolled too, and when a claim with a negative reach releases it.
 #[test]
 fn releasing_a_claim_gives_the_runner_back_the_css_offset() {
     let (mut p, error) = Presenter::boot_with(
@@ -516,6 +516,9 @@ fn releasing_a_claim_gives_the_runner_back_the_css_offset() {
     assert!(p.set_scroll_claim(port, Some(([40., 0., 60., 0.], [100., 0., 60., 0.]))));
     assert_eq!(p.host.runner().scroll_offset(Some(port)), (0., -60.));
     assert!(p.set_scroll_claim(port, None));
+    assert_eq!(p.host.runner().scroll_offset(Some(port)), (0., 0.));
+    assert!(p.set_scroll_claim(port, Some(([40., 0., 60., 0.], [100., 0., 60., 0.]))));
+    assert!(p.set_scroll_claim(port, Some(([-1., 0., 0., 0.], [0.; 4]))));
     assert_eq!(p.host.runner().scroll_offset(Some(port)), (0., 0.));
 }
 

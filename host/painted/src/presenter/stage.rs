@@ -498,6 +498,8 @@ impl<D: DataSource> Presenter<D> {
                         if !self.stage.blocks.contains(&route_id) {
                             self.stage.blocks.push(route_id);
                         }
+                        // Measured with the update it takes where the sheet shows it, as tall as its block
+                        self.give_sheet_update(route_id, keys[i], (x, h - tallest));
                         if let Err(e) = self.host.layout_unauthored() {
                             self.host.log(e);
                         }

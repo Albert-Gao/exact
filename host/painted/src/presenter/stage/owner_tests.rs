@@ -287,3 +287,50 @@ fn under_the_owner_layout_a_previewed_exit_in_a_sheet_turns_about_the_route_as_l
     );
     assert!(near(at.0, rest.0) && near(at.1, rest.1), "{at:?} {rest:?}");
 }
+
+/// Under the owner layout a fitted sheet is measured on its first frame with the band its route will have: a cutout
+/// reaching past the sheet's side margin narrows its content root, which sizes a box of `100cqw`.
+#[test]
+fn under_the_owner_layout_a_fitted_sheet_is_measured_with_its_band_on_its_first_frame() {
+    let source = r##"routes nav
+  home "/"
+    square "/square"
+component App
+  action open
+    nav = push(nav, "/square")
+  view
+    main navigationKey=`${top(nav).id}` navigationBack="back" viewport-fit="cover" width="100%" height="100%"
+      for e in stack(nav) key=e.id
+        if e.name == "home"
+          column navigationKey=`${e.id}` position="absolute" inset=0 padding=16
+            button press=open testId="open" height=40
+              text "Open"
+        if e.name == "square"
+          column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="fit-content" testId="route-square" position="absolute" inset=0
+            box testId="square" width="100%" height="50cqw" flex-shrink=0
+"##;
+    // The sheet is 640 wide at 1200, 280 in from each side: the cutout reaches 20 past its left margin
+    let wide = Window {
+        size: (1200.0, 900.0),
+        bars: [STATUS, 0.0, FOOT, 0.0],
+        cutout: [0.0, 0.0, 0.0, 300.0],
+        ..WINDOW
+    };
+    let mut p = phone_source(source);
+    p.host.runner_mut().kernel_mut().set_owner_layout(true);
+    assert_eq!(p.after_commit(), None);
+    assert_eq!(p.set_window(wide), None);
+    tap(&mut p, "open");
+    let first = p.stage.sheets[0].heights.clone();
+    after(&mut p, 1000.0);
+    let square = {
+        let kernel = p.host().kernel();
+        let key = kernel.find_by_test_id("square")[0];
+        kernel.node_by_key(key).unwrap().frame.height
+    };
+    assert_eq!(square, 310.0, "half of the 620 points its band leaves");
+    assert_eq!(
+        p.stage.sheets[0].heights, first,
+        "measured so from the first frame"
+    );
+}
