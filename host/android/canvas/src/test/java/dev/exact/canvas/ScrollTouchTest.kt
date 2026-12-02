@@ -46,7 +46,7 @@ class ScrollTouchTest {
         var moveSeq = 0
         val answers = ArrayDeque<(IntArray) -> Unit>()
         @Implementation fun __constructor__(hwbuf: Boolean, fast: Boolean, priority: Int, intent: (String) -> String?) {}
-        @Implementation fun under(x: Float, y: Float, done: (IntArray, Long) -> Unit) { answers.addLast { done(it, Long.MAX_VALUE) } }
+        @Implementation fun under(x: Float, y: Float, done: (IntArray, Long) -> Unit) { answers.addLast { done(it, 0L) } }
         /** Where exact2's word for a pair goes after each touch or finger sent, in order ([Native.paired]). */
         val sent = ArrayList<Paired?>()
         val paired get() = sent.lastOrNull()
@@ -838,7 +838,7 @@ class ScrollTouchTest {
 
     /** exact2 gives its word after [call], the touch or finger the reader sent so numbered (the last by default), at
      * that call's batched sample [h] (-1 its own point). */
-    private fun say(w: IntArray, call: Int = thread.sent.lastIndex, h: Int = -1, at: Long = Long.MAX_VALUE) =
+    private fun say(w: IntArray, call: Int = thread.sent.lastIndex, h: Int = -1, at: Long? = null) =
         thread.sent[call]!!(h, w, at)
 
     /** Both fingers down on the photo, at (100, 400) and (220, 400). */

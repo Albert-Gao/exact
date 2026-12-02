@@ -81,6 +81,46 @@ class ScrollingTest {
         assertEquals(100f, f.scroller().port.height())
     }
 
+    @Test fun aReleaseTakenAfterANewerHitReplyKeepsTheReplysPort() {
+        // A claim's record at publication 1; a hit reply read after publication 3, which put the port at 80, comes
+        // before the release at 2 is taken: neither the release nor a record of 3 replaces the reply's port, and a
+        // record of 4 does
+        val f = Fixture(2)
+        f.down(); f.under(f.reply(0)); f.told(2)
+        fun record(top: Float, publication: Long) = f.scrolling.told(intArrayOf(1f.toBits(), 1, 2 or 1024,
+            0, 0, 0, 0, 0, 500f.toBits(), 500f.toBits(), 0, 0, 0, 0, 0, top.toBits(), 200f.toBits(), 100f.toBits()), publication)
+        record(30f, 1L)
+        val reply = f.reply(0).also { it[11] = 80f.toBits() }
+        f.scrolling.replied(reply, 3L)
+        f.down(); f.under(reply)
+        assertEquals(80f, f.scroller().port.top)
+        record(50f, 2L)
+        assertEquals(80f, f.scroller().port.top)
+        record(60f, 3L)
+        assertEquals(80f, f.scroller().port.top)
+        record(70f, 4L)
+        assertEquals(70f, f.scroller().port.top)
+    }
+
+    @Test fun aRecordRedrawsAnIndicatorItRefitsInPlace() {
+        // A drawn indicator whose thumb showed travel ahead of a statement; a record with the same port drops that
+        // travel: the indicator is to be drawn again, where nothing else would redraw it before it fades
+        val f = Fixture(2)
+        f.down(); f.under(f.reply(0)); f.told(2)
+        fun record(rev: Int) = f.scrolling.told(intArrayOf(1f.toBits(), 1, 2 or 1024, rev, 0, 40f.toBits(), 0, 40f.toBits(),
+            500f.toBits(), 600f.toBits(), 0, 0, 0, 0, 0, 30f.toBits(), 200f.toBits(), 150f.toBits()))
+        record(0)
+        f.scroller().pendY = 20f
+        f.indicate()
+        val bar = f.scroller().bar!!
+        assertEquals(60, bar.atY)
+        bar.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(bar.width, bar.height, android.graphics.Bitmap.Config.ARGB_8888)))
+        assertFalse(bar.isDirty)
+        record(1)
+        assertEquals(40, bar.atY)
+        assertTrue(bar.isDirty)
+    }
+
     @Test fun aRecordThatClipsThePortToNothingClearsItsIndicator() {
         val f = Fixture(2)
         f.down(); f.under(f.reply(0)); f.told(2); f.indicate()

@@ -186,8 +186,8 @@ impl<D: DataSource> Presenter<D> {
         Some(shown)
     }
 
-    /// Paint the frame again in full where the box `key`'s reach, extension or claim `changed`, which reaches past
-    /// its box, and the kept row it is in with it, whose recording drew it as it was.
+    /// Paint the whole frame again when the box `key`'s reach, extension or claim `changed`, since they paint outside
+    /// the box. Record the kept row that holds the box again too, since its recording drew the box as it was.
     fn repaint_reach(&mut self, key: exact_kernel::NodeKey, changed: bool) {
         if changed {
             self.dirty = true;
