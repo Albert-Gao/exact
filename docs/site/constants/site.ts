@@ -5,9 +5,11 @@ const ORIGIN = 'https://exact.expo.dev';
 export const site = {
   origin: (process.env.SITE_ORIGIN ?? ORIGIN).replace(/\/+$/, ''),
   name: 'Exact Docs',
+  homeTitle: 'Exact: an all-platform app framework by Expo - Exact Docs',
   locale: 'en_US',
   twitterSite: '@expo',
-  shareImage: '/assets/og-image.png',
+  shareImage: '/assets/exact-og-image.png',
   description:
     'Exact is an all-platform framework for real apps on the web, iOS, macOS, Android, Linux, and more.',
+  keywords: 'Expo Exact',
 };

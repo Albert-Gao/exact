@@ -13,8 +13,9 @@ import { misplaced, placeOf, replaces } from "./history-replace.js";
 const AGENT_ADMITTED = true; // false in a release, as the release gate writes it (agent-gate.mjs, LLP 1069.007 D2)
 // @ref LLP 1047.002 D2.1 — the behaviours that act only on what a plan makes: a tablist's panels and the sidebar, a
 // split's list, a presented route (its frame, its slide down and Escape), a route's app bar, a clear bar. The JS
-// target's build writes false each one its plan cannot make (navigation.flag), and the bundler drops its code. The
-// hourly conformance check fails a page holding what a left-out behaviour acts on (conform-cut.mjs `LEFT_OUT`).
+// target's build writes false each one its plan cannot make (navigation.flag), and the bundler drops its code: what an
+// `if` or `&&` on the constant guards, not the body of a loop over `FLAG ? items : []`, which it keeps. The hourly
+// conformance check fails a page holding what a left-out behaviour acts on (conform-cut.mjs `LEFT_OUT`).
 const TABS = true, SPLITS = true, SHEETS = true, BARS = true, CLEAR_BARS = true;
 let last = null, refused = new WeakMap();
 // The tabpanels each root last hid or showed (one it stops naming shows again); the keys of the stack it last showed.
@@ -587,21 +588,25 @@ const titleOf = (route) => {
   }
   return "";
 };
-let saidTitle = null, appName = null;
+let saidTitle = null, appName = null, title = null;
+// The first navigation root is found by a selector, which the server renderer's DOM answers too (web-js/dom.js): the
+// page's title is settled after every commit, and a walk in script is a millisecond for each 2,500 elements on a phone.
 export function routeTitle(root) {
-  for (const nav of root?.getElementsByTagName("*") ?? []) {
-    if (nav.hasAttribute("navigationBack")) return titleOf(selectedRoute(nav)) || null;
-  }
-  return null;
+  const nav = root?.querySelector("[navigationBack]");
+  return nav ? titleOf(selectedRoute(nav)) || null : null;
 }
 export function pageTitle(said = saidTitle) {
   saidTitle = said;
   appName ??= document.querySelector("meta[property=\"og:site_name\"]")?.content ?? document.title;
-  const title = said ?? routeTitle(root) ?? appName;
+  title = said ?? routeTitle(root) ?? appName;
   if (document.title !== title) {
     document.title = title;
   }
 }
+// What a view's head tags say beside its head's fields (head-tags.js): the page's title as `pageTitle` last set it
+// (`document.title` collapses its spaces), the app's name, and the page's address: the top visit's, which the
+// browser's own lags while it makes a traversal, and with no router the document's.
+export const pageSaid = () => (title ?? pageTitle(), [title, appName, (last?.url ?? location.pathname + location.search).split("#")[0]]);
 const clearInset = new WeakMap(), clearBars = new WeakMap(), pendingBars = new Set();
 let barResized, barFrame = 0;
 function restoreBarInset(route) {
@@ -717,13 +722,13 @@ function readProjections(root, log) {
   // any other (a portal moved the control, a header took its place, the route became the root) goes before any read
   const declares = ({ stacks }, k) => stacks.some((routes) => routes.some((route) => route.getAttribute("navigationKey") === k));
   const roots = new Set(projections.filter((p) => declares(p, p.nav.getAttribute("navigationKey")) || (shown.get(p.nav) ?? []).some((k) => declares(p, k))).flatMap(({ stacks }) => stacks.map((routes) => routes[0])));
-  for (const el of BARS ? root.querySelectorAll("[data-exact-bar-back]") : []) {
+  if (BARS) for (const el of root.querySelectorAll("[data-exact-bar-back]")) {
     const header = barOwners.get(el), route = header?.parentElement?.closest("[navigationKey]");
     if (!(header?.contains(el) && route && headerOf(route) === header && !roots.has(route)) && live(el)) {
       el.removeAttribute("data-exact-bar-back");
     }
   }
-  for (const { nav, list } of TABS ? projections : []) placeTabBar(nav, list, wide());
+  if (TABS) for (const { nav, list } of projections) placeTabBar(nav, list, wide());
   // Placing a root's bar restyles the page, so every root is placed before any computed style is read.
   for (const projection of projections) {
     const { nav, panels, stacks } = projection, named = (k) => (route) => route.getAttribute("navigationKey") === k;
@@ -775,7 +780,7 @@ function readProjections(root, log) {
   return projections;
 }
 function appBarBack(nav, routes, index, shown, headerFact, bar) {
-  if (!bar) return;
+  if (!BARS || !bar) return;
   const headerShown = !!headerFact, route = routes[index], { header, pushed, control, inShownHeader } = bar;
   // A header iOS makes no bar of draws Back where its Back control does not show, as the settled marks leave it (iOS draws it either way)
   const items = bar.items !== undefined ? bar.items : headerShown && shown ? barItems(route, header) : null;
@@ -1276,7 +1281,7 @@ export const navigation = {
       for (const [stack, routes] of stacks.entries()) {
         const { found, headers } = facts[stack];
         detailRows(routes, found);
-        for (const index of BARS ? routes.keys() : []) {
+        if (BARS) for (const index of routes.keys()) {
           bars.set(routes[index], settleBar(nav, routes, index, found.width > 0, !!headers[index]));
         }
       }

@@ -499,7 +499,7 @@ export const classifications = [
     ["runner:runner/src/runner/apply.rs", "Runner::declared_parent Runner::declared_parents Runner::hidden_movers"],
     ["runner:runner/src/runner/resources.rs", "Runner::resource_draws_entropy Runner::resource_reads_clock"],
     ["runner:runner/src/runner/checkpoint.rs", "Runner::document_checkpoint"],
-    ["runner:runner/src/runner/document.rs", "Runner::document_tree"],
+    ["runner:runner/src/runner/document.rs", "Runner::anchors Runner::document_tree"],
     ["runner:runner/src/runner/each.rs", "Runner::declared_resources"],
     ["runner:runner/src/runner/faults.rs", "Runner::faults"],
     ["runner:runner/src/runner/fonts.rs", "Runner::plan Runner::runtime_font_count Runner::runtime_font_stacks"],
@@ -1226,7 +1226,7 @@ export const classifications = [
     ["painted:host/painted/src/presenter/access/actions.rs", "Presenter::action_available Presenter::action_targets"],
     ["painted:host/painted/src/presenter/access/walk.rs", "Presenter::access_hint Presenter::access_inline_words Presenter::access_label_in Presenter::access_pressable Presenter::access_walk Presenter::access_walk_contents Presenter::access_words_in"],
     ["painted:host/painted/src/presenter/addressed_tap.rs",
-      "Presenter::is_inside Presenter::lands_in Presenter::lands_in_press Presenter::press_reach Presenter::takes_press Presenter::touch_activation_contains " +
+      "Presenter::default_target_point Presenter::is_inside Presenter::lands_in Presenter::lands_in_press Presenter::press_reach Presenter::takes_press Presenter::touch_activation_contains " +
       "Presenter::touch_activation_live Presenter::touch_control Presenter::touch_target"],
     ["painted:host/painted/src/presenter/alert.rs",
       "Presenter::alert_close Presenter::alert_close_key Presenter::alert_close_request Presenter::alert_holds Presenter::alert_invoker_holds Presenter::alert_json Presenter::alert_key Presenter::alert_kind " +
@@ -1258,7 +1258,7 @@ export const classifications = [
     ["painted:host/painted/src/presenter/height_drag.rs", "Presenter::begin_height_drag Presenter::cancel_height_drag Presenter::finish_height_drag Presenter::list_handle Presenter::move_height_drag"],
     ["painted:host/painted/src/presenter/hosted.rs", "Presenter::field_beside Presenter::field_words Presenter::hosted_at Presenter::hosted_ids Presenter::hosts_field"],
     ["painted:host/painted/src/presenter/ime.rs", "Presenter::composing_field Presenter::finish_ime Presenter::ime_edit"],
-    ["painted:host/painted/src/presenter/links.rs", "Presenter::inline_block Presenter::inline_box Presenter::link_at Presenter::run_link"],
+    ["painted:host/painted/src/presenter/links.rs", "Presenter::inline_block Presenter::inline_box Presenter::inline_fragment_boxes Presenter::link_at Presenter::run_link"],
     ["painted:host/painted/src/presenter/pointer.rs", "Presenter::pointer_lifted_by Presenter::pointer_moved_over Presenter::pointer_pressed_with Presenter::pointer_record Presenter::wheel_event"],
     ["painted:host/painted/src/presenter/radio.rs", "Presenter::is_radio Presenter::radio_checked Presenter::radio_group Presenter::radio_key Presenter::radio_tab_stop"],
     ["painted:host/painted/src/presenter/range.rs",
@@ -1336,8 +1336,8 @@ export const classifications = [
   group("navigation", ["subscription"], "current router, visit, tab or navigation operation", "UI-owned",
     "The named painted adapter reads or updates the current Presenter through the runner or its Host forwarding API. runner/src/runner/router.rs validates visits against the live router; replacement/retirement changes that owner.", [
     ["painted:host/painted/src/presenter/history.rs", "Presenter::history_action"],
-    ["painted:host/painted/src/presenter/stage.rs",
-      "Presenter::back_sheets Presenter::desktop_stage Presenter::place_sheets Presenter::stage_page_route Presenter::stage_paint Presenter::stage_sheets Presenter::stage_shows Presenter::sync_shift Presenter::sync_stage Presenter::top_sheet"],
+    ["painted:host/painted/src/presenter/stage.rs", "Presenter::back_sheets Presenter::desktop_stage Presenter::posed_size Presenter::sheet_block_origin Presenter::shift_poses Presenter::stage_page_route Presenter::stage_paint Presenter::stage_sheets Presenter::stage_shows Presenter::sync_shift Presenter::sync_stage Presenter::top_sheet"],
+    ["painted:host/painted/src/presenter/stage/detents.rs", "Presenter::place_sheets"],
     ["painted:host/painted/src/presenter/stage/flights.rs", "Presenter::pairs Presenter::remember_pops Presenter::settle_shift Presenter::unpose_flights"],
   ]),
   group("picture results", ["one-shot"], "pending image/picture source, decode generation and current presentation consumers", "UI-owned",
@@ -1444,7 +1444,7 @@ export const classifications = [
       "set_runtime_font_style set_style set_tuple theme_table theme_table_at tuple tuples unsets"],
     ["runner:runner/src/decorations.rs", "atom_faces decode encode face_color from_value StyleTable::decode StyleTable::get StyleTable::names"],
     ["runner:runner/src/instance.rs", "Ids::remembered Ids::retain Ids::site Ids::sites SurfaceUpdate::arguments_json Tree::create Tree::roots Tree::site Tree::tuple_of Tree::update Update::new value_json"],
-    ["runner:runner/src/instance/document.rs", "DocTree::facts DocTree::handlers DocTree::head DocTree::node DocTree::nodes DocTree::resolve_id DocTree::roots"],
+    ["runner:runner/src/instance/anchors.rs", "Anchors::after Anchors::before"], ["runner:runner/src/instance/document.rs", "DocTree::facts DocTree::handlers DocTree::head DocTree::node DocTree::nodes DocTree::resolve_id DocTree::roots"],
     ["runner:runner/src/instance/find.rs", "Tree::find"],
     ["runner:runner/src/instance/foresee.rs", "Ids::after Tree::foresee"],
     ["runner:runner/src/instance/index.rs", "SiteIndex::linked SiteIndex::new SiteIndex::row_dependencies"],

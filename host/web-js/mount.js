@@ -335,11 +335,14 @@ export function each(p, list, key, row, pure, _region, sh) {
           } else {
             const next = at(p),
               last = next ? next.previousSibling : p.lastChild;
+            // A served row of anything but one element begins at its own anchor.
+            const served = next?.nodeType === 8 ? mark(p) : null;
             r.s = scope(() => row(p, r.item, r.index, r.k), own);
             // A row of one element is that element, as a fresh build keeps it
             // (a region at its top would have put its own anchors beside it).
             const first = last ? last.nextSibling : p.firstChild;
-            if (first && first.nodeType === 1 && first.nextSibling === at(p)) r.start = r.end = first;
+            if (served) [r.start, r.end] = [served, mark(p)];
+            else if (first && first.nodeType === 1 && first.nextSibling === at(p)) r.start = r.end = first;
             else {
               r.start = document.createComment('');
               p.insertBefore(r.start, first ?? at(p));
@@ -572,6 +575,23 @@ function slice() {
 const post = f =>
   globalThis.scheduler?.postTask ? scheduler.postTask(f, { priority: 'user-visible' }) : setTimeout(f);
 // ---------------------------------------------------------------- boot
+/** What a page does once whatever its state (`work`, which the entry names: build.mjs), in a task of its own after
+ * `waits`; the promise settles in the next task, where the entry starts the first render. A reader's press made
+ * meanwhile waits for one of the two tasks, not for both as one. A piece that throws is said and the rest still run.
+ * Null under the agent's clock and in a render, whose first render starts in the entry's own task. */
+export const ahead = (work, waits) =>
+  typeof document !== 'object' || agentMode()
+    ? null
+    : Promise.all(waits).then(() => new Promise(next => {
+        for (const f of work) {
+          try {
+            f();
+          } catch (e) {
+            say(`ahead of the first render: ${e?.message ?? e}`);
+          }
+        }
+        post(next);
+      }));
 /** Build the view into `#exact-root` and start the clock. */
 export function mount(f) {
   const root = document.getElementById('exact-root');

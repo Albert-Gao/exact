@@ -6378,6 +6378,22 @@ the background. A configuration change that remakes the activity drops what
 was set on its window (expo/exact#1596).
 See the [native module recipe](recipes/native-module.md).
 
+On the web the page module, `modules/web/index.js`, answers. It exports `later(request)` for
+`native.later` (the web has no `call`) and may export `connect({ changed, agent, now })`.
+`connect` runs once for each page load, when the browser is idle after first paint. A page
+rendered ahead connects it without waiting for the runtime, whatever the route's `activate=`,
+so it is where to record a page view or web vitals. `changed(topic)` refreshes
+`native.watch(topic)`. A topic announced before the runtime loads is told to the runtime
+when it has loaded: the answers watching then are asked again, and an answer asked later
+reads the module as it is. `now()` is the page's clock, which starts with the runtime.
+Until then it is the time since navigation
+([`performance.now()`](https://developer.mozilla.org/en-US/docs/Web/API/Performance/now)),
+so it steps back once, when the runtime loads. Under the agent, `connect` runs once the
+runtime has loaded, with `agent` true and `now()` the driver's clock. A press or an edit
+the reader makes before the runtime loads is replayed
+when it has. A listener the module added hears both, and the replay is a synthetic event:
+its [`isTrusted`](https://developer.mozilla.org/en-US/docs/Web/API/Event/isTrusted) is false.
+
 Put vendor `.xcframework` bundles beside an Apple native module's Swift files
 (`modules/apple`, or its platform-local replacement). The Apple build selects
 by platform, device or simulator, and architecture from each bundle's `Info.plist`.
@@ -6602,14 +6618,23 @@ in logical points, before the page avoids it, whatever `interactive-widget` says
 CSS's `env(keyboard-inset-height)`. It is the keyboard's layout guide on iOS (a
 dialog sheet's field included, though the page under the sheet is not avoided and
 the agent's `layout.env` then says 0), the IME's inset on Android, and on the web
-`navigator.virtualKeyboard.boundingRect` where the page overlays the keys, else how
-far the visual viewport falls short of the layout viewport's bottom
-(`innerHeight - visualViewport.height - visualViewport.offsetTop`). Under
-`resizes-content` without the VirtualKeyboard API the keys shrink the page itself
-(its `height` is the shorter one) and nothing covers it: 0. It is 0 with no
-keyboard, and on macOS, desktop Linux and Windows. It changes in the commit
-that shrinks the viewport, so `height + keyboardHeight` holds still while the keys
-move. With a hardware keyboard iOS still shows a short bar of its own, and this is
+the height of `navigator.virtualKeyboard.boundingRect` where that is above 0 (the
+page overlays the keys), else how far the visual viewport falls short of the layout
+viewport's bottom. The layout viewport there is the root element's client box
+(`document.documentElement.clientHeight`; `innerHeight` grows with a page wider
+than the device), and a pinch zoom shrinks the visual viewport with nothing below
+it, so the shortfall is what the zoomed visual viewport leaves of that height,
+`(clientHeight - visualViewport.height * scale) / scale`, at most
+`clientHeight - visualViewport.height - visualViewport.offsetTop`. Under
+`resizes-content` without the VirtualKeyboard API Chromium's keys shrink the page
+itself (its `height` is the shorter one) and nothing covers it: 0. Safari's keys
+shrink only the visual viewport, so there `keyboardHeight` is that shortfall, and
+a root that says `resizes-content` takes the visual viewport's height while the
+page is unzoomed and the document does not scroll. It is 0 with no
+keyboard, and on macOS, desktop Linux and Windows. On a native host it changes in
+the commit that shrinks the viewport, so `height + keyboardHeight` holds still
+while the keys move; on the web the sum moves with the keys.
+With a hardware keyboard iOS still shows a short bar of its own, and this is
 its height: a row of the app's own on the keys that suits only a software keyboard
 tests a height (`when viewport.keyboardHeight >= 120`). A `row role="toolbar"
 toolbarPlacement="keyboard"` at the bottom of the page or of a sheet route sits on
@@ -9214,3 +9239,17 @@ reason, rather than being silently treated as local family names.
 CSS escapes and literal double quote characters at the start or end of a family
 name are not implemented. Apostrophes and interior double quotes are supported
 inside a name quoted with the other quote character.
+
+On the web a list reaches the page as written, and the browser resolves it: each
+family stays in its place, a one-word name bare (`Arial`, `BlinkMacSystemFont`)
+and any other quoted. Only Safari knows the `ui-*` generics. A list that names
+one and no CSS generic (`serif`, `sans-serif`, `monospace`, `system-ui`; in a
+string from state or data also `cursive`, `fantasy`, `math`, `emoji`,
+`fangsong`) ends with what its first `ui-*` generic means: `monospace` for
+`ui-monospace`, `serif` for `ui-serif`, and `system-ui, sans-serif` for
+`ui-sans-serif` and `ui-rounded`. So `ui-sans-serif, Inter, ui-rounded` is
+served as `ui-sans-serif, Inter, ui-rounded, system-ui, sans-serif`, and a
+browser that knows no `ui-*` generic tries Inter before the fallback. A literal
+`-apple-system` is `system-ui` on every host, the web included; a string from
+state or data keeps it on the web, where a browser that does not know it tries
+the next family.

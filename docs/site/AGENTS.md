@@ -80,6 +80,15 @@ the index is the Algolia Crawler's: it crawls the deployed site from `sitemap.xm
 and writes DocSearch records (`hierarchy.lvl0` to `lvl6`, `content`, `url`), so nothing here
 holds a write key. Its configuration lives in the Algolia dashboard (Data sources, Crawler).
 
+The dialog groups hits by `hierarchy.lvl0`, as docs.expo.dev groups its own by section: the
+reader's section first, then the others by name. A heading names the section's tab before the
+section when the two differ, as in "Home › Recipes". Each page shows its `description`, or its
+matching text when the description does not hold the query, and up to five matching sections. The
+query asks Algolia to rank the reader's `section` and `mainSection` (its tab) higher. The crawler's
+record extractor writes `description` from the page's `<meta name="description">`, `section` and
+`mainSection`, and a lower `weight.pageRank` for the Pitfalls pages. With nothing typed, the dialog
+lists the pages that `searchSuggestions` in `constants/navigation.ts` names.
+
 ## WebMCP tools
 
 `app.contract` declares six tools for a browser's agent, and `intents.tools` in `app.json` holds
@@ -89,6 +98,10 @@ them for readers.
 - A tool that reads writes what it asks for to state, and the resource `answered` (`answerTool`
   in `app.ts`) holds the answer. The call ends when that resource settles. A tool whose action
   has a `send` is not read-only for the agent (`readOnlyHint`).
+- A read tool's fetches are `exactHeld: true` (`../reference.md`, a long poll). The router
+  scrolls to a link's fragment only once no counted request is in flight, and a held one does not
+  count, so a table-of-contents link still scrolls while an agent's `search_docs` waits for
+  Algolia. The search dialog's own query is not held.
 - `app.ts` can fetch only `/assets/` files from the site's own origin. The tools read
   `/assets/markdown/<route>.md` and `/assets/llms.txt`, a copy of `/llms.txt` that
   `tools/postbuild.ts` writes.

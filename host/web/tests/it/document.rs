@@ -129,7 +129,7 @@ fn images_decode_asynchronously_with_their_loading_and_hero_attributes() {
         r#"component App
   view
     column
-      image "assets/hero.png" alt="Hero"
+      image "assets/hero.png" alt="Hero" -exact-tint-color="currentcolor"
       image "assets/ordinary.png" alt="Ordinary"
       for name in ["a", "b"] key=name
         image `assets/${name}.png` alt=name
@@ -156,7 +156,17 @@ fn images_decode_asynchronously_with_their_loading_and_hero_attributes() {
         assert_eq!(image.contains("fetchpriority=\"high\""), hero, "{image}");
     }
     assert_eq!(doc.root.matches("decoding=").count(), images.len());
-    assert_eq!(doc.hero_image.unwrap().src, "assets/hero.png");
+    // A tinted hero is fetched in CORS mode, as its mask is, and so is its preload.
+    assert_eq!(
+        images
+            .iter()
+            .map(|image| image.contains("crossorigin"))
+            .collect::<Vec<_>>(),
+        [true, false, false, false]
+    );
+    let hero = doc.hero_image.unwrap();
+    assert_eq!(hero.src, "assets/hero.png");
+    assert!(hero.preload().unwrap().contains(" crossorigin"), "{hero:?}");
 }
 
 fn caltrain() -> (Host<caltrain_data::Caltrain>, String) {
@@ -387,6 +397,91 @@ component App
             && pressed[..pressed.find('>').unwrap()].contains(" tabindex=\"0\""),
         "{pressed}"
     );
+}
+
+/// The JavaScript runtime's document carries a bound `autofocus` as that runtime keeps it (focus.js
+/// `autofocusProp`), so the browser focuses the served field at load; the wasm glue's document leaves it out.
+#[test]
+fn a_javascript_document_carries_a_bound_autofocus() {
+    let src = r#"
+component App
+  state focus = "input"
+  view
+    column
+      input type="text" value="" autofocus=(focus == "input")
+      button autofocus=(focus == "submit")
+        text "Go"
+"#;
+    let host = host(src, Says(""), "/");
+    let tables = exact_web::document::NodeTables::default();
+    let js = exact_web::document::project_for_js_with(host.runner(), Some(&tables)).unwrap();
+    let tag = |name: &str| {
+        let at = js.root.find(&format!("<{name}")).unwrap();
+        js.root[at..at + js.root[at..].find('>').unwrap() + 1].to_owned()
+    };
+    assert!(tag("input").contains(" autofocus"), "{}", tag("input"));
+    assert!(!tag("input").contains("data-autofocus"), "{}", tag("input"));
+    assert!(!tag("button").contains(" autofocus"), "{}", tag("button"));
+    assert!(
+        tag("button").contains(" data-autofocus=\"false\""),
+        "{}",
+        tag("button")
+    );
+    assert!(!document(src).contains("autofocus"), "{}", document(src));
+}
+
+/// The JavaScript runtime's document carries the anchors that runtime keeps (mount.js `range`, `each`): around the
+/// nodes of an `if`, a `match` and a `for`, and around a row of anything but one element. The wasm glue's document
+/// has none.
+#[test]
+fn a_javascript_document_carries_its_region_anchors() {
+    let src = r#"
+component App
+  state shown = true
+  state hidden = false
+  state picked = some("a")
+  state rows = ["a", "b"]
+  view
+    column
+      if shown
+        column
+          if hidden
+            text "never"
+          text "first"
+          match picked
+            case some(p)
+              text p
+            case none
+              text "none"
+          for r in rows key=r
+            text r
+            text "after"
+          for r in rows key=r
+            text r
+"#;
+    let host = host(src, Says(""), "/");
+    let tables = exact_web::document::NodeTables::default();
+    let js = exact_web::document::project_for_js_with(host.runner(), Some(&tables)).unwrap();
+    // Each element as `e`, each anchor as `c`.
+    let mut shape = String::new();
+    let mut rest = js.root.as_str();
+    while let Some(at) = rest.find('<') {
+        rest = &rest[at..];
+        match rest.as_bytes()[1] {
+            b'!' => shape.push('c'),
+            b'/' => shape.push(')'),
+            _ => shape.push_str("e("),
+        }
+        rest = &rest[1..];
+    }
+    assert_eq!(
+        shape,
+        // The outer `if`; the empty one; the `match`; the two-element rows in their list; the one-element rows.
+        "e(ce(cc e() ce()c c ce()e()c ce()e()c c c e()e() c)c)".replace(' ', ""),
+        "{}",
+        js.root
+    );
+    assert!(!document(src).contains("<!--"), "{}", document(src));
 }
 
 #[test]
