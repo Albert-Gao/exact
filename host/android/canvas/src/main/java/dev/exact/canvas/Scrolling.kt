@@ -18,9 +18,10 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
-/** Where exact2's word for a pair goes ([Scrolling.onPaired]), with the sample it came after: one batched into the
- * call that sent it ([MotionEvent.getHistoricalX]), or -1 for the call's own point. */
-internal typealias Paired = (Int, IntArray) -> Unit
+/** Where exact2's word for a pair goes ([Scrolling.onPaired]), with the sample it came after (one batched into the
+ * call that sent it, [MotionEvent.getHistoricalX], or -1 for the call's own point) and the last publication made
+ * before it was read ([Owner.pairTo]), or [Long.MAX_VALUE] for a word read at once. */
+internal typealias Paired = (Int, IntArray, Long) -> Unit
 
 /**
  * A finger scrolls (LLP 1115.001 D7.1 to D7.3). The gesture and its physics are the reader's, with the platform's own
@@ -554,7 +555,7 @@ internal class Scrolling(private val view: ExactView) {
      * as it is when exact2 has a thread of its own ([Owner]). */
     fun heard(list: IntArray?, paired: Paired?, h: Int = -1) {
         if (list != null) heightReleased(serial, list)
-        paired?.let { done -> Native.paired()?.let { w -> view.post { done(h, w) } } }
+        paired?.let { done -> Native.paired()?.let { w -> view.post { done(h, w, Long.MAX_VALUE) } } }
     }
 
     /** While the reader waits on exact2's word for a pair, where the word that comes after a sample of the event just
@@ -563,7 +564,7 @@ internal class Scrolling(private val view: ExactView) {
     fun onPaired(own: Int = Int.MAX_VALUE): Paired? {
         val held = awaiting ?: return null
         val touch = serial; val k = held.lastIndex
-        return { h, w -> paired(touch, k, if (h < 0) own else h, w) }
+        return { h, w, at -> replied(w, at); paired(touch, k, if (h < 0) own else h, w) }
     }
 
     /**
@@ -898,8 +899,8 @@ internal class Scrolling(private val view: ExactView) {
     }
 
     /** exact2's statement with a stream ([Native.scrollers]). */
-    /** The publication each hit reply from exact2's own thread was read after ([Owner.under]), by the reply's identity;
-     * a reply not here was read at once, so it is the newest. */
+    /** The publication each reply from exact2's own thread was read after ([Owner.under], [Owner.pairTo]), by the
+     * reply's identity; a reply not here was read at once, so it is the newest. */
     private val replied = java.util.WeakHashMap<IntArray, Long>()
 
     fun replied(w: IntArray, publication: Long) {

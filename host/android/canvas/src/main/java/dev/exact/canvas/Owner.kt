@@ -557,7 +557,7 @@ internal class Owner(private val hwbuf: Boolean, private val fast: Boolean, prio
     /** exact2's word for the pair of fingers the reader waits on ([Native.paired]), after sample [h] ([Paired]), to
      * [done] on the main thread, once it has one. */
     private fun pairTo(done: Paired?, h: Int) {
-        if (done != null) Native.paired()?.let { w -> postMain { done(h, w) } }
+        if (done != null) Native.paired()?.let { w -> val at = timerReports.publication; postMain { done(h, w, at) } }
     }
 
     /** [Native.touching] on the exact thread, in order with the touch's own events and waiting for nothing: a
