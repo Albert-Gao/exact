@@ -1,6 +1,7 @@
 //! `Kernel::measure_block`: the size a block root would take in another block, laid out in a copy.
 
 use super::*;
+use crate::OwnerUpdate;
 
 impl Kernel {
     /// The used size `view`'s subtree would have in `block`, had its host
@@ -24,6 +25,33 @@ impl Kernel {
         &mut self,
         view: ViewId,
         block: HostBlock,
+    ) -> Result<BlockMeasure, KernelError> {
+        self.measure_in(view, block, None)
+    }
+
+    /// [`Kernel::measure_block`] with `update` as the owner update `view`'s owner would have in
+    /// `block` (LLP 1123 D9, "Moving edges"): the copy takes it whole, its configuration holding
+    /// the largest band from the update's own where it is another, so a reader under
+    /// `observed-max` settles as it would once the host shows the owner there. A host deciding
+    /// whether to show an owner in an allocation weighs it so: the owner keeps every field and its
+    /// largest band until the host sends the update it decided on, and the geometry facts never
+    /// read the copy (D6). Refuses what [`Kernel::check_owner_update`] refuses.
+    pub fn measure_owner(
+        &mut self,
+        view: ViewId,
+        block: HostBlock,
+        update: OwnerUpdate,
+    ) -> Result<BlockMeasure, KernelError> {
+        self.check_owner_update(view, &update)?;
+        self.measure_in(view, block, Some(update))
+    }
+
+    /// [`Kernel::measure_block`], with the owner update `update` applied in the copy.
+    fn measure_in(
+        &mut self,
+        view: ViewId,
+        block: HostBlock,
+        update: Option<OwnerUpdate>,
     ) -> Result<BlockMeasure, KernelError> {
         let slot = self
             .arena
@@ -85,7 +113,11 @@ impl Kernel {
                 false => self.segments_moved(slot),
             }
         }
-        let measured = self.measure_trial(slot, node, block);
+        let measured = match update {
+            Some(update) => (self.apply_owner_update(view, update))
+                .and_then(|_| self.measure_trial(slot, node, block)),
+            None => self.measure_trial(slot, node, block),
+        };
         let trial = std::mem::replace(&mut self.arena, kept.0);
         (self.layout, self.region) = (kept.1, kept.2);
         // A measurer may hold what the trial measured under the text
@@ -130,6 +162,7 @@ impl Kernel {
         let clear = self.arena.blocks.held(slot).map_or([0.0; 4], |b| b.cleared);
         Ok(BlockMeasure {
             used: used_in(block, clear, &l),
+            origin: (clear[3] + l.location.x, clear[0] + l.location.y),
             border: (l.size.width, l.size.height),
             margin: [l.margin.top, l.margin.right, l.margin.bottom, l.margin.left],
         })
@@ -142,6 +175,8 @@ impl Kernel {
 pub struct BlockMeasure {
     /// The used size, as `host_block_size` reads it.
     pub used: (f32, f32),
+    /// Where the border box lies in the block, from the block's top left corner.
+    pub origin: (f32, f32),
     /// The border box's width and height.
     pub border: (f32, f32),
     /// The margins, top, right, bottom and left.

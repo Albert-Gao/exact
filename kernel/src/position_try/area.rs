@@ -227,6 +227,7 @@ pub fn origin(
             border: size,
             used: size,
             margin: block.tactic.0.map(|i| margins[usize::from(i)]),
+            ..Default::default()
         })
     })
     .unwrap()
@@ -370,6 +371,7 @@ mod tests {
                 border: size,
                 margin,
                 used: size,
+                ..Default::default()
             })
         })
         .unwrap()
@@ -487,6 +489,7 @@ mod tests {
                         border: size,
                         used: size,
                         margin: [0.; 4],
+                        ..Default::default()
                     })
                 },
             )

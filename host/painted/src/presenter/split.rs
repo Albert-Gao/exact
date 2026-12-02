@@ -67,7 +67,7 @@ impl Split {
             false => (self.list_block && id == self.root).then(|| self.list()),
         }
     }
-    fn blocks(&self) -> impl Iterator<Item = ViewId> + '_ {
+    pub(crate) fn blocks(&self) -> impl Iterator<Item = ViewId> + '_ {
         self.routes.iter().copied().chain(self.placeholder)
     }
 }
@@ -621,6 +621,14 @@ impl<D: DataSource> Presenter<D> {
     }
 
     fn apply_split_to(&mut self, next: Option<Split>, basis: Option<Basis>) -> Result<(), String> {
+        // Under the owner layout the list is weighed in its column before any of the split is shown
+        if let Some(s) = next.as_ref().filter(|s| s.list_block) {
+            let (content, fits) = self.weigh_list(s)?;
+            if !fits {
+                self.refuse_split(s, basis, content);
+                return self.apply_split_to(None, None);
+            }
+        }
         let old = self.host.navigation.split.active.clone();
         let mut changed = old != next;
         if let Some(old) = old
@@ -748,9 +756,6 @@ impl<D: DataSource> Presenter<D> {
             // The list in its column, beside the detail as UIKit's primary column shows it: live, or not live under a
             // presentation, or not shown under one that hides the page
             if s.list_block {
-                // Its update in its column, which the trial lays it out with as a trial of that allocation: a
-                // refusal leaves the largest band the list held in the page (LLP 1123 D9, "Moving edges")
-                let update = self.route_update(s.root, Some(s), None);
                 let shown = match (s.hidden, s.inert) {
                     (true, _) => BlockShown::Hidden,
                     (false, true) => BlockShown::Under,
@@ -772,9 +777,6 @@ impl<D: DataSource> Presenter<D> {
                     .set_block_space(s.root, BlockSpace::Own)
                     .unwrap_or(false);
                 changed |= kernel.set_host_block_shown(s.root, shown);
-                if let Some(update) = update {
-                    changed |= kernel.try_owner_update(s.root, update).unwrap_or(false);
-                }
             }
         }
         self.host.navigation.split.active = next.clone();
@@ -791,76 +793,105 @@ impl<D: DataSource> Presenter<D> {
             self.dirty = true;
             self.host.layout()?;
         }
-        if let Some(s) = next {
-            let kernel = self.host.kernel();
-            let root = kernel.node(s.root).ok_or("split list removed")?;
-            let (content, fits) = match s.list_block {
-                // In its column's block the list's margin box, as the trial's layout resolved its margins, lies inside
-                // the column
-                true => {
-                    let [_, right, _, left] = kernel.resolved_margins(root.key).unwrap_or_default();
-                    let start = root.frame.x - left;
-                    let end = root.frame.x + root.frame.width + right;
-                    (end, start > -0.5 && end < s.list_width + 0.5)
-                }
-                // Validate the column boundary even when a wider cutout also covers its end.
-                false => {
-                    let cover = match self.host.navigation.split.covers.get(&root.key) {
-                        Some((_, HostCover::Edges([_, right, _, _]))) => *right,
-                        _ => 0.,
-                    };
-                    let content = root.frame.x + root.frame.width - cover - s.rect.0;
-                    (content, (content - s.list_width).abs() <= 0.5)
-                }
+        // The legacy layout's trial: the list as its cover narrows it, laid out in the page
+        if let Some(s) = next.filter(|s| !s.list_block) {
+            let root = self
+                .host
+                .kernel()
+                .node(s.root)
+                .ok_or("split list removed")?;
+            // Validate the column boundary even when a wider cutout also covers its end.
+            let cover = match self.host.navigation.split.covers.get(&root.key) {
+                Some((_, HostCover::Edges([_, right, _, _]))) => *right,
+                _ => 0.,
             };
-            if !fits {
-                // Kept against the root's style as the trial's layout left it, and the viewport read before it
-                let (key, style) = (root.key, root.style.clone());
-                let refused = &mut self.host.navigation.split.refused;
-                if let Some(basis) = basis {
-                    match refused.get_mut(&key) {
-                        Some(r)
-                            if r.style == style && r.allocation == s.rect && r.basis == basis =>
-                        {
-                            if !r.columns.contains(&s.list_width) {
-                                r.columns.push(s.list_width);
-                            }
-                        }
-                        _ => {
-                            let columns = vec![s.list_width];
-                            refused.insert(
-                                key,
-                                Refusal {
-                                    style,
-                                    allocation: s.rect,
-                                    basis,
-                                    columns,
-                                },
-                            );
-                        }
-                    }
-                }
-                if self.host.navigation.split.logged.insert(key) {
-                    self.host.log(format!(
-                        "split: route {} cannot narrow to its {} px column (its content ends at {content} px)",
-                        s.root, s.list_width
-                    ));
-                }
-                self.end_list_trial(&s, false);
+            let content = root.frame.x + root.frame.width - cover - s.rect.0;
+            if (content - s.list_width).abs() > 0.5 {
+                self.refuse_split(&s, basis, content);
                 return self.apply_split_to(None, None);
             }
-            // Kept, the column's update follows from the owners' pass (`sync_owners`)
-            self.end_list_trial(&s, true);
         }
         self.place_split();
         Ok(())
     }
 
-    /// End the trial of the list in its column (LLP 1123 D9, "Moving edges"), `kept` or refused.
-    fn end_list_trial(&mut self, s: &Split, kept: bool) {
-        if s.list_block {
-            let kernel = self.host.runner_mut().kernel_mut();
-            kernel.end_owner_trial(s.root, kept);
+    /// Under the owner layout, where the list's margin box ends in its column, and whether it lies inside the column:
+    /// the list weighed there in a copy of the layout with the owner update it would have, its band and its
+    /// configuration's (`Kernel::measure_owner`, LLP 1123 D9, "Moving edges"), so nothing it holds changes before the
+    /// split is kept. A list that holds no block yet, before the owners' pass or in a navigator it does not visit, takes
+    /// its block in the page first, which it is weighed from.
+    fn weigh_list(&mut self, s: &Split) -> Result<(f32, bool), String> {
+        if self.host.kernel().host_block(s.root).is_none() {
+            if let Some(block) = self.page_block(s.root) {
+                let kernel = self.host.runner_mut().kernel_mut();
+                (kernel.set_host_block(s.root, Some(block)))
+                    .map_err(|e| format!("split block: {e:?}"))?;
+                (kernel.set_block_space(s.root, BlockSpace::Document))
+                    .map_err(|e| format!("split block: {e:?}"))?;
+                self.host.layout()?;
+            }
+        }
+        let list = s.list();
+        let block = HostBlock {
+            tactic: Default::default(),
+            width: BlockAxis::Is(list.2),
+            height: BlockAxis::Is(list.3),
+        };
+        let update = (self.route_update(s.root, Some(s), None)).ok_or("split list removed")?;
+        let kernel = self.host.runner_mut().kernel_mut();
+        let measured = match kernel.measure_owner(s.root, block, update.clone()) {
+            Ok(measured) => measured,
+            // Where a layout is owed first, once it stands
+            Err(_) => {
+                self.host.layout()?;
+                let kernel = self.host.runner_mut().kernel_mut();
+                (kernel.measure_owner(s.root, block, update))
+                    .map_err(|e| format!("split list: {e:?}"))?
+            }
+        };
+        let [_, right, _, left] = measured.margin;
+        let (start, end) = (
+            measured.origin.0 - left,
+            measured.origin.0 + measured.border.0 + right,
+        );
+        Ok((end, start > -0.5 && end < s.list_width + 0.5))
+    }
+
+    /// Refuse `s`, whose list's content ends at `content` in its column: kept against the list root's style and the
+    /// viewport read before the trial, and said once.
+    fn refuse_split(&mut self, s: &Split, basis: Option<Basis>, content: f32) {
+        let Some(root) = self.host.kernel().node(s.root) else {
+            return;
+        };
+        let (key, style) = (root.key, root.style.clone());
+        let refused = &mut self.host.navigation.split.refused;
+        if let Some(basis) = basis {
+            match refused.get_mut(&key) {
+                Some(r) if r.style == style && r.allocation == s.rect && r.basis == basis => {
+                    if !r.columns.contains(&s.list_width) {
+                        r.columns.push(s.list_width);
+                    }
+                }
+                _ => {
+                    let columns = vec![s.list_width];
+                    let allocation = s.rect;
+                    refused.insert(
+                        key,
+                        Refusal {
+                            style,
+                            allocation,
+                            basis,
+                            columns,
+                        },
+                    );
+                }
+            }
+        }
+        if self.host.navigation.split.logged.insert(key) {
+            self.host.log(format!(
+                "split: route {} cannot narrow to its {} px column (its content ends at {content} px)",
+                s.root, s.list_width
+            ));
         }
     }
 

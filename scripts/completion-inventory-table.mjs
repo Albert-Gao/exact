@@ -1298,7 +1298,7 @@ export const classifications = [
     ["painted:host/painted/src/presenter/preferences.rs", "Presenter::apply_scheme Presenter::midi_unavailable Presenter::scheme_of"],
     ["painted:host/painted/src/presenter/range_frame.rs", "Presenter::read_ranges"],
     ["painted:host/painted/src/presenter/split.rs",
-      "Presenter::apply_split_to Presenter::end_list_trial Presenter::geometry_parent Presenter::pane_frame Presenter::pane_root Presenter::place_split Presenter::scroll_parent " +
+      "Presenter::apply_split_to Presenter::refuse_split Presenter::weigh_list Presenter::geometry_parent Presenter::pane_frame Presenter::pane_root Presenter::place_split Presenter::scroll_parent " +
       "Presenter::split_placeholder Presenter::sync_split"],
     ["painted:host/painted/src/presenter/status_bar.rs", "Presenter::status_bar_in_page Presenter::status_bar_shows"],
     ["painted:host/painted/src/presenter/timeline_scroll.rs", "Presenter::scroll_timelines"],
@@ -1337,7 +1337,7 @@ export const classifications = [
     ["painted:host/painted/src/presenter/history.rs", "Presenter::history_action"],
     ["painted:host/painted/src/presenter/stage.rs", "Presenter::back_sheets Presenter::desktop_stage Presenter::posed_size Presenter::sheet_block_origin Presenter::shift_poses Presenter::stage_page_route Presenter::stage_paint Presenter::stage_sheets Presenter::stage_shows Presenter::sync_shift Presenter::sync_stage Presenter::top_sheet"],
     ["painted:host/painted/src/presenter/stage/detents.rs", "Presenter::place_sheets"],
-    ["painted:host/painted/src/presenter/owners.rs", "Presenter::apply_owner_updates Presenter::refresh_owner_updates Presenter::route_update"],
+    ["painted:host/painted/src/presenter/owners.rs", "Presenter::apply_owner_updates Presenter::page_block Presenter::refresh_owner_updates Presenter::route_update"],
     ["painted:host/painted/src/presenter/stage/flights.rs", "Presenter::pairs Presenter::remember_pops Presenter::settle_shift Presenter::unpose_flights"],
   ]),
   group("picture results", ["one-shot"], "pending image/picture source, decode generation and current presentation consumers", "UI-owned",

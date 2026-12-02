@@ -143,9 +143,6 @@ pub(crate) struct Observations {
     /// configuration's identity, and the session's (D9, "Moving edges").
     pub(crate) max_bands: IdMap<u32, (u64, [f32; 4])>,
     pub(crate) session_max: Option<(u64, [f32; 4])>,
-    /// The largest band each owner under a host's trial held before it, which a refusal restores
-    /// (D9, "Moving edges").
-    pub(crate) max_trials: IdMap<u32, Option<(u64, [f32; 4])>>,
     /// Each owner's reserved regions, and the document's (D16).
     pub(crate) regions: IdMap<u32, std::sync::Arc<[super::regions::ReservedRegion]>>,
     pub(crate) session_regions: Option<std::sync::Arc<[super::regions::ReservedRegion]>>,
@@ -291,7 +288,6 @@ impl Observations {
         self.chrome.remove(&slot);
         self.window_maps.remove(&slot);
         self.max_bands.remove(&slot);
-        self.max_trials.remove(&slot);
         self.regions.remove(&slot);
         self.stopped_reading(slot);
     }

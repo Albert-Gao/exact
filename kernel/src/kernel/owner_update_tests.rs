@@ -583,10 +583,11 @@ fn an_observed_max_reader_keeps_the_largest_band_of_its_configuration() {
 }
 
 #[test]
-fn a_refused_trial_leaves_the_owners_largest_band_and_a_kept_one_keeps_its_own() {
-    // 3 pads by its top observation under `observed-max`. Configuration 1 holds 100 while the band
-    // is 50; a trial in configuration 2 lays it out from the trial's own band, 20, and reports
-    // nothing; refused, configuration 1 holds 100 again, and kept, configuration 2 holds its 20
+fn an_owner_weighed_in_another_allocation_takes_its_update_there_and_keeps_its_own() {
+    // 3, 10 points tall, pads by its top observation under `observed-max` in 2, whose height
+    // follows it in a block of at most 844. Configuration 1 holds 100 while the band is 50; in a
+    // copy with configuration 2 and a 20-point band it pads by 20, and with configuration 1 by
+    // the 100 that configuration holds; the owner keeps its own, and nothing is reported
     let mut ops = create(3..=3);
     let track = [
         (StyleId::Height, "10"),
@@ -609,28 +610,18 @@ fn a_refused_trial_leaves_the_owners_largest_band_and_a_kept_one_keeps_its_own()
     lay_out(&mut k);
     assert_eq!(top(&k, 3), 100.0);
     let revision = k.facts_revision();
-    k.try_owner_update(2, band(20.0, 2)).unwrap();
-    lay_out(&mut k);
+    let candidate = block(BlockAxis::Is(320.0), BlockAxis::AtMost(844.0));
+    let elsewhere = k.measure_owner(2, candidate, band(20.0, 2)).unwrap();
     assert_eq!(
-        top(&k, 3),
-        20.0,
-        "the trial's configuration starts from its band"
+        elsewhere.border.1, 30.0,
+        "its configuration starts from its band"
     );
-    assert_eq!(k.facts_revision(), revision, "a trial is no report");
-    k.end_owner_trial(2, false);
-    k.update_owner(2, band(50.0, 1)).unwrap();
+    let here = k.measure_owner(2, candidate, band(20.0, 1)).unwrap();
+    assert_eq!(here.border.1, 110.0, "the owner's holds its largest");
+    assert_eq!(k.facts_revision(), revision, "nothing is reported");
     lay_out(&mut k);
-    assert_eq!(
-        top(&k, 3),
-        100.0,
-        "refused, the owner's largest band stands"
-    );
-    k.try_owner_update(2, band(20.0, 2)).unwrap();
-    k.try_owner_update(2, band(30.0, 2)).unwrap();
-    k.end_owner_trial(2, true);
-    k.update_owner(2, band(10.0, 2)).unwrap();
-    lay_out(&mut k);
-    assert_eq!(top(&k, 3), 30.0, "kept, the trial's largest band stands");
+    assert_eq!(top(&k, 3), 100.0, "the owner keeps its own");
+    assert_eq!(k.observation(3).map(|o| o[0]), Some(Some(50.0)));
 }
 
 #[test]

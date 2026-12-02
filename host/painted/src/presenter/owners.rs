@@ -54,12 +54,14 @@ impl<D: DataSource> Presenter<D> {
                 }
             }
         }
-        // A split's placeholder holds a block of the detail's pane, and so is an owner too (LLP 1123 D2)
-        let placeholder = split.and_then(|s| Some((s.placeholder?, s)));
-        if let Some((id, update)) =
-            placeholder.and_then(|(id, s)| Some((id, self.route_update(id, Some(s), None)?)))
+        // Each block the split holds is an owner, the placeholder's included, wherever its navigator is (LLP 1123 D2)
+        for id in split
+            .iter()
+            .flat_map(|s| std::iter::once(s.root).chain(s.blocks()))
         {
-            updates.push((id, update));
+            if !updates.iter().any(|(v, _)| *v == id) {
+                updates.extend(self.route_update(id, split, None).map(|u| (id, u)));
+            }
         }
         updates
     }
@@ -170,18 +172,7 @@ impl<D: DataSource> Presenter<D> {
                     {
                         continue;
                     }
-                    let parent = kernel
-                        .node(*route)
-                        .and_then(|n| n.parent)
-                        .and_then(|p| kernel.node(p));
-                    if let Some(parent) = parent {
-                        let block = HostBlock {
-                            tactic: Default::default(),
-                            width: BlockAxis::Is(parent.frame.width),
-                            height: BlockAxis::Is(parent.frame.height),
-                        };
-                        blocks.push((*route, block));
-                    }
+                    blocks.extend(self.page_block(*route).map(|block| (*route, block)));
                 }
             }
         }
@@ -225,7 +216,7 @@ impl<D: DataSource> Presenter<D> {
         anchors.sort_unstable();
         anchors.dedup();
         self.host.safe_area.owner_anchors = (anchors.into_iter())
-            .map(|a| (a, self.shown_scroll(a)))
+            .map(|a| (a, self.anchor_scroll(a)))
             .collect();
         let kernel = self.host.runner_mut().kernel_mut();
         let mut owed = false;
@@ -240,7 +231,7 @@ impl<D: DataSource> Presenter<D> {
     /// Whether one was.
     pub(crate) fn refresh_owner_updates(&mut self) -> bool {
         let moved = |p: &Self| {
-            (p.host.safe_area.owner_anchors.iter()).any(|(a, at)| p.shown_scroll(*a) != *at)
+            (p.host.safe_area.owner_anchors.iter()).any(|(a, at)| p.anchor_scroll(*a) != *at)
         };
         if !self.host.kernel().owner_layout() || !moved(self) {
             return false;
@@ -254,6 +245,23 @@ impl<D: DataSource> Presenter<D> {
             self.dirty = true;
         }
         owed
+    }
+
+    /// How far scrolling moves what lies in `anchor` in the window, the page's own scroll included (`shown_scroll`).
+    fn anchor_scroll(&self, anchor: ViewId) -> (f32, f32) {
+        let shown = self.shown_scroll(anchor);
+        (shown.0 + self.page.0, shown.1 + self.page.1)
+    }
+
+    /// The block of `route` in the page: its parent's size, the page's area it fills.
+    pub(super) fn page_block(&self, route: ViewId) -> Option<HostBlock> {
+        let kernel = self.host.kernel();
+        let parent = kernel.node(route)?.parent.and_then(|p| kernel.node(p))?;
+        Some(HostBlock {
+            tactic: Default::default(),
+            width: BlockAxis::Is(parent.frame.width),
+            height: BlockAxis::Is(parent.frame.height),
+        })
     }
 
     /// The window's software keyboard in the space of an owner at `origin` in the window: shown while the window's

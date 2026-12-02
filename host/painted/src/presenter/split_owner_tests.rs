@@ -62,9 +62,11 @@ fn under_the_owner_layout_the_list_is_a_pane_in_its_columns_block() {
 
 #[test]
 fn under_the_owner_layout_a_list_is_refused_only_where_its_margin_box_leaves_its_column() {
-    // A list that fills its column splits; one its padding widens past it is refused, once
+    // A list that fills its column splits, as does one its margin moves in from the column's start; one its padding
+    // widens past it is refused, once
     for (attributes, splits) in [
         (r#"width="100%" height=800"#, true),
+        (r#"width=300 margin-left=20 height=800"#, true),
         (
             r#"width="100%" height=800 padding=16 box-sizing="content-box""#,
             false,
@@ -160,6 +162,13 @@ fn under_the_owner_layout_a_split_in_another_navigator_gives_its_list_its_column
     );
     assert_eq!(cover(&p, id(&p, "back-item")), Some(HostCover::Whole));
     assert_eq!(cover(&p, id(&p, "wrong-back")), None);
+    // Its detail's owner update places it in its pane
+    let map = p
+        .host
+        .kernel()
+        .window_map(item)
+        .expect("the detail's update");
+    assert_eq!(map.0[4], split(&p).pane().0);
 }
 
 /// A box drawn over the list, after it among the routes' siblings, takes the
@@ -655,4 +664,20 @@ fn under_the_owner_layout_a_placeholder_clears_the_cutout_its_pane_meets() {
     assert_eq!(split(&p).pane().2, 879., "the pane meets the cutout");
     let empty = p.box_of(id(&p, "empty")).unwrap().rect;
     assert!(empty.0 + empty.2 <= 1000.5, "{empty:?}");
+}
+
+/// A page route's window map follows the document's own scroll, as its paint
+/// does.
+#[test]
+fn under_the_owner_layout_a_page_routes_window_map_follows_the_documents_scroll() {
+    let source = (APP.replace("SPLIT", ""))
+        .replace("list testId=\"rows\"", "list id=\"rows\" testId=\"rows\"")
+        .replace(
+            r#"navigate=follow width="100%" height="100%""#,
+            r#"navigate=follow width="100%" height=1200"#,
+        );
+    let mut p = owners(boot_source(500., &watching(&source, "rows")));
+    p.wheel_at(250., 700., 0., 100.);
+    assert_eq!(p.page.1, 100., "the document scrolls");
+    seen_where_painted(&mut p, "rows");
 }
