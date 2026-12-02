@@ -113,13 +113,9 @@ pub(super) struct Reader {
     last: Vec<i32>,
     #[cfg(any(target_os = "android", test))]
     last_scale: f32,
-    /// The scrollers with a live claim as of the last statement (LLP 1123 D14).
+    /// The scrollers the picture the last statement read showed claimed (LLP 1123 D14).
     #[cfg(any(target_os = "android", test))]
     claimed: std::collections::BTreeSet<ViewId>,
-    /// The scrollers whose claim was released, each with the serial of the picture it was released at: their
-    /// statements give their record until one reads a later picture, which shows their port as laid out.
-    #[cfg(any(target_os = "android", test))]
-    released: BTreeMap<ViewId, u64>,
     /// A move since the last statement did not land as the reader sent it
     /// (dropped, or stopped at an end): the reader draws it as sent until
     /// a stream acknowledges it.
@@ -172,8 +168,8 @@ const REFRESHING: i32 = 32;
 const ZOOM: i32 = 256;
 const DOUBLE_TAP: i32 = 512;
 /// Bit 10, in a statement only: a scroller whose statement carries six more
-/// words, its claim's record (LLP 1123 D14): one with a live claim, or one whose
-/// claim was released, at no displacement, until a picture shows its port.
+/// words, its claim's record (LLP 1123 D14): one the acknowledged picture shows
+/// claimed, or one the first picture after its release shows unclaimed.
 #[cfg(any(target_os = "android", test))]
 const CLAIMED: i32 = 1024;
 #[cfg(any(target_os = "android", test))]
@@ -319,10 +315,15 @@ impl<D: DataSource> Presenter<D> {
                 s.axes = (s.axes.0 && open.0, s.axes.1 && open.1);
                 open = (open.0 && !cut.0, open.1 && !cut.1);
                 if s.axes.0 || s.axes.1 || zooms {
-                    // A claimed scroller's port is its reached frame, which takes its hits (LLP 1123 D13)
+                    // A scroller the picture shows claimed has its reached frame for its port, which takes its hits
+                    // (LLP 1123 D13)
                     if let Some(b) = self.box_of(id) {
-                        let claimed = self.host.presented(id).scroll.is_some();
-                        s.port = shown(if claimed { b.for_hit().rect } else { b.rect }, b.clip);
+                        let rect = if b.claim.is_some() {
+                            b.for_hit().rect
+                        } else {
+                            b.rect
+                        };
+                        s.port = shown(rect, b.clip);
                     }
                     chain.push(s);
                 }
@@ -839,15 +840,17 @@ impl<D: DataSource> Presenter<D> {
     }
 
     /// The scrollers the reader knows, sent when they change or a rejected
-    /// move needs acknowledging. Eleven words per scroller.
-    /// Id, flags, revision, then pairs of float bits for the current logical
-    /// offset in points, recorded offset in pixels, and logical maximum in
-    /// points. A claimed scroller (flag [`CLAIMED`]) has its claim's record
-    /// after them: the displacement its content is painted at past its offset
-    /// in points, its recording's offset being that displaced one, and its
-    /// reached port in pixels, so the reader places its rows and its edges
-    /// as the claim moves them (LLP 1123 D14). An omitted scroller is gone:
-    /// the reader forgets it.
+    /// move needs acknowledging. Eleven words per scroller: id, flags,
+    /// revision, then pairs of float bits for the current logical offset in
+    /// points, the recorded offset in pixels, and the logical maximum and
+    /// minimum in points. A scroller with flag [`CLAIMED`] has its claim's
+    /// record after them, as the acknowledged picture painted it: the
+    /// displacement its content is painted at past its offset in points, its
+    /// recording's offset being that displaced one, and its port in pixels, so
+    /// the reader places its rows and its edges as the claim moves them (LLP
+    /// 1123 D14); the first picture that shows a claim released gives the
+    /// record once more, at no displacement and the port as laid out. An
+    /// omitted scroller is gone: the reader forgets it.
     #[cfg(any(target_os = "android", test))]
     pub fn reader_scrollers(
         &mut self,
@@ -874,15 +877,12 @@ impl<D: DataSource> Presenter<D> {
                 let pixel = |v| crate::paint::grid::device_pixel(v, scale) as f32;
                 (pixel(at.0), pixel(at.1))
             });
-            // A claim released gives its record, at no displacement, until a statement reads a picture painted after
-            // the release, whose port is the one laid out: the reader keeps the port the last record gave it
-            let claim = self.host.presented(id).scroll;
-            if claim.is_none() && self.reader.claimed.contains(&id) {
-                (self.reader.released)
-                    .entry(id)
-                    .or_insert(self.boxes_serial);
-            }
-            let released = claim.is_none() && self.reader.released.contains_key(&id);
+            // The record is the picture's, as the claim painted it: a scroller the picture shows claimed gives its
+            // displacement and its reached port, and the first picture that shows a claim released gives its record
+            // once, at no displacement and its port as laid out, which the reader keeps from the last record
+            let painted_box = self.box_of(id);
+            let claim = painted_box.as_ref().and_then(|b| b.claim);
+            let released = claim.is_none() && self.reader.claimed.contains(&id);
             let displaced = claim.map_or((0., 0.), |c| c.displacement((0., 0.)));
             let record = claim.is_some() || released;
             let flags = self.reader_flags(&s) | if record { CLAIMED } else { 0 };
@@ -894,19 +894,15 @@ impl<D: DataSource> Presenter<D> {
                 .map(bits),
             );
             if record {
-                let port = self
-                    .box_of(id)
-                    .map_or([0.; 4], |b| shown(b.for_hit().rect, b.clip));
+                let port = painted_box.map_or([0.; 4], |b| shown(b.for_hit().rect, b.clip));
                 out.extend([displaced.0, displaced.1].map(bits));
                 out.extend(port.map(|v| bits(v * scale)));
             }
         }
-        self.reader.claimed = (self.reader.tracked.keys())
-            .filter(|id| self.host.presented(**id).scroll.is_some())
-            .copied()
+        let tracked: Vec<ViewId> = self.reader.tracked.keys().copied().collect();
+        self.reader.claimed = (tracked.into_iter())
+            .filter(|id| self.box_of(*id).is_some_and(|b| b.claim.is_some()))
             .collect();
-        let (serial, tracked) = (self.boxes_serial, &self.reader.tracked);
-        (self.reader.released).retain(|id, at| tracked.contains_key(id) && serial <= *at);
         if !missed && out == self.reader.last && scale == self.reader.last_scale {
             return None;
         }

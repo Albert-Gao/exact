@@ -912,14 +912,9 @@ internal class Scrolling(private val view: ExactView) {
             // A claimed scroller's record: its content painted past its offset, and its reached port, as the claim
             // moves them, which a touch's answer told only as it began
             s.claimX = if (claimed) f(w[i + 11]) else 0f; s.claimY = if (claimed) f(w[i + 12]) else 0f
-            if (claimed) {
-                val l = f(w[i + 13]); val t = f(w[i + 14]); val r = l + f(w[i + 15]); val b = t + f(w[i + 16])
-                // The indicators it shows follow its port, fading as they were
-                if (s.port.left != l || s.port.top != t || s.port.right != r || s.port.bottom != b) {
-                    s.port.set(l, t, r, b)
-                    reframe(s)
-                }
-            }
+            // What its indicators show, before the record moves it
+            val shown = floatArrayOf(s.port.left, s.port.top, s.port.right, s.port.bottom, s.nowX, s.nowY, s.minX, s.minY, s.maxX, s.maxY)
+            if (claimed) s.port.set(f(w[i + 13]), f(w[i + 14]), f(w[i + 13]) + f(w[i + 15]), f(w[i + 14]) + f(w[i + 16]))
             s.nowX = s.pointsX * scale; s.nowY = s.pointsY * scale
             s.minX = s.minPointsX * scale; s.minY = s.minPointsY * scale
             s.maxX = s.maxPointsX * scale; s.maxY = s.maxPointsY * scale
@@ -933,6 +928,9 @@ internal class Scrolling(private val view: ExactView) {
             }
             s.rev = w[i + 2]
             s.told = true
+            // A claim's record that moved its port, its range or its offset moves the indicators it shows, with the
+            // whole statement applied, their fade as it was
+            if (claimed && !shown.contentEquals(floatArrayOf(s.port.left, s.port.top, s.port.right, s.port.bottom, s.nowX, s.nowY, s.minX, s.minY, s.maxX, s.maxY))) reframe(s)
             // A refresh this reader's pull began ends when the app's `refreshing` that followed it does.
             s.pull?.takeIf { it.spinning && !it.leaving }?.let { if (s.refreshing) s.seen = true else if (s.seen) unpull(s) }
             i += STATEMENT_WORDS + if (claimed) CLAIM_WORDS else 0
@@ -1368,7 +1366,7 @@ internal class Scrolling(private val view: ExactView) {
 
     internal companion object {
         private const val STATEMENT_WORDS = 11
-        /** A statement's claimed scroller, whose claim's record of [CLAIM_WORDS] follows (`presenter/scrollers.rs`). */
+        /** A statement's scroller whose claim's record of [CLAIM_WORDS] follows: claimed, or its claim just released (`presenter/scrollers.rs`). */
         const val CLAIMED_FLAG = 1024
         private const val CLAIM_WORDS = 6
         /** A touch's answer: the scroller zooms, and a double tap there zooms it (`presenter/scrollers.rs`). */

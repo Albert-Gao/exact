@@ -47,6 +47,12 @@ class ScrollingTest {
         assertSame(bar, f.scroller().bar)
         assertEquals(150, bar.height)
         assertEquals(f.view.top + 30f, bar.translationY)
+        // A record that keeps the port but moves the range and the offset, under a new revision, sets them as stated
+        f.scrolling.told(intArrayOf(1f.toBits(), 1, 2 or 1024, 1, 0, 40f.toBits(), 0, 40f.toBits(), 500f.toBits(), 600f.toBits(), 0, 0,
+            0, 0, 0, 30f.toBits(), 200f.toBits(), 150f.toBits()))
+        assertEquals(750, bar.rangeY)
+        assertEquals(150, bar.extentY)
+        assertEquals(40, bar.atY)
     }
 
     @Test fun hitPolicyIsAFallbackUntilStatementsArrive() {
