@@ -364,52 +364,6 @@ pub(super) fn reconcile_index(
 }
 
 impl<D: DataSource> Presenter<D> {
-    /// Where the stage shows the sheet `modal` now, and the allocation it rests in at its stop, while it shows one.
-    pub(in crate::presenter) fn sheet_place(
-        &self,
-        modal: NodeKey,
-    ) -> Option<((f32, f32), [f32; 4])> {
-        let sheet = self.stage.sheets.iter().find(|s| s.modal == modal)?;
-        let ((x, width), (h, ..)) = (self.sheet_span(), self.sheet_room());
-        let height = *sheet.heights.get(sheet.at)?;
-        Some((
-            (x, self.sheet_top_now(sheet)),
-            [x, h - height, width, height],
-        ))
-    }
-
-    /// The content height of the fitted sheet `modal` as it is laid out resting in `rests`: its own route `route` in
-    /// a block of that size and a space of its own, with its update there, as the sheet's placement and its owners'
-    /// updates give them (`place_sheets`, `sheet_place`).
-    pub(super) fn measure_resting(
-        &mut self,
-        route: ViewId,
-        modal: NodeKey,
-        rests: [f32; 4],
-    ) -> Option<((u64, u64, u64), f32)> {
-        let block = HostBlock {
-            tactic: Default::default(),
-            width: BlockAxis::Is(rests[2]),
-            height: BlockAxis::Is(rests[3].round()),
-        };
-        let kernel = self.host.runner_mut().kernel_mut();
-        if kernel.host_block(route) != Some(block) {
-            if let Err(e) = kernel.set_host_block(route, Some(block)) {
-                self.host.log(format!("sheet: {e:?}"));
-                return None;
-            }
-        }
-        let _ = kernel.set_block_space(route, BlockSpace::Own);
-        if !self.stage.blocks.contains(&route) {
-            self.stage.blocks.push(route);
-        }
-        self.give_sheet_update(route, rests);
-        if let Err(e) = self.host.layout_unauthored() {
-            self.host.log(e);
-        }
-        self.fit_content(modal)
-    }
-
     /// The routes in each sheet laid out in its block: the sheet's width
     /// and visible detent height (on a shell with no bars, the box its own
     /// route was laid out in); the rest given back theirs.
