@@ -121,10 +121,13 @@ impl<D: DataSource> Presenter<D> {
         // reaches into them, and its own bars' room besides
         if column.is_some() {
             let window = self.window().map_or(self.viewport, |w| w.size);
-            // An inset's strip reaches from the window's edge to the inset's inner edge: into the allocation by the inset
-            // less the allocation's distance from that edge, which a scroll past the edge makes negative, within the
-            // allocation; no inset reaches nothing
-            let strip = |inset: f32, distance: f32, extent: f32| match inset > 0.0 {
+            // An inset's strip runs from the window's edge to the inset's inner edge; where it meets the allocation,
+            // which lies `distance` in from that edge (less than 0 where a scroll moved it past), it reaches the inset
+            // less that distance into it, within the allocation; an empty strip meets nothing
+            let strip = |inset: f32, distance: f32, extent: f32| match inset > 0.0
+                && distance < inset
+                && distance + extent > 0.0
+            {
                 true => (inset - distance).clamp(0.0, extent),
                 false => 0.0,
             };
@@ -162,6 +165,24 @@ impl<D: DataSource> Presenter<D> {
     /// block or an update changed, which a layout follows here; each box's reach and each scroller's claim follow the
     /// layout (`sync_reach`).
     pub(crate) fn sync_owners(&mut self) -> bool {
+        if !self.host.kernel().owner_layout() {
+            return false;
+        }
+        let changed = self.stage_owners();
+        if changed {
+            if let Err(e) = self.host.layout_unauthored() {
+                self.host.log(e);
+            }
+            self.dirty = true;
+        }
+        self.sync_reach();
+        changed
+    }
+
+    /// Under the owner layout, each route's block and update as the shell shows the routes now (`sync_owners`), given
+    /// without a layout, so a pass that lays out after staging them, a split's included, lays each route out in its
+    /// allocation. Whether a layout is owed.
+    pub(crate) fn stage_owners(&mut self) -> bool {
         if !self.host.kernel().owner_layout() {
             return false;
         }
@@ -204,15 +225,7 @@ impl<D: DataSource> Presenter<D> {
                 .unwrap_or(false);
         }
         let updates = self.owner_updates();
-        changed |= self.apply_owner_updates(updates);
-        if changed {
-            if let Err(e) = self.host.layout_unauthored() {
-                self.host.log(e);
-            }
-            self.dirty = true;
-        }
-        self.sync_reach();
-        changed
+        changed | self.apply_owner_updates(updates)
     }
 
     /// `updates` applied; whether a layout is owed, as one is for an update whose change the geometry facts may read
@@ -225,9 +238,10 @@ impl<D: DataSource> Presenter<D> {
             Some(s) => Some(s.within),
             None => kernel.node(route)?.parent,
         };
-        let mut anchors: Vec<ViewId> = updates
-            .iter()
-            .filter_map(|(route, _)| anchor(*route))
+        // The box the split last offered lies in is watched too, so a scroll there decides the split again
+        let offered = self.host.navigation.split.offered;
+        let mut anchors: Vec<ViewId> = (updates.iter().filter_map(|(route, _)| anchor(*route)))
+            .chain(offered)
             .collect();
         anchors.sort_unstable();
         anchors.dedup();
@@ -242,19 +256,46 @@ impl<D: DataSource> Presenter<D> {
         owed || kernel.facts_await_layout()
     }
 
-    /// Under the owner layout, after a scroll: each owner's update again where the scroll moved a box an allocation
-    /// lies in (`SafeArea::owner_anchors`), as it moves what the shell shows there; a layout where one is owed.
-    /// Whether one was.
+    /// Under the owner layout, after a scroll: the split decided again and each owner's update sent again where the
+    /// scroll moved a box an allocation lies in (`SafeArea::owner_anchors`), as it moves what the shell shows there; a
+    /// layout where one is owed, with the reach and claims it moves. Whether one was.
     pub(crate) fn refresh_owner_updates(&mut self) -> bool {
+        if !self.host.kernel().owner_layout() {
+            return false;
+        }
+        // A refresh asked for while the owners settle runs when the settlement ends, so no older snapshot of the
+        // claims writes after a newer one
+        if self.host.safe_area.settling {
+            self.host.safe_area.settle_again = true;
+            return false;
+        }
+        self.host.safe_area.settling = true;
+        let mut owed = false;
+        loop {
+            self.host.safe_area.settle_again = false;
+            owed |= self.refresh_owners_once();
+            if !self.host.safe_area.settle_again {
+                break;
+            }
+        }
+        self.host.safe_area.settling = false;
+        owed
+    }
+
+    /// `refresh_owner_updates` once: nothing where no anchor moved.
+    fn refresh_owners_once(&mut self) -> bool {
         let moved = |p: &Self| {
             (p.host.safe_area.owner_anchors.iter()).any(|(a, at)| p.anchor_scroll(*a) != *at)
         };
-        if !self.host.kernel().owner_layout() || !moved(self) {
+        if !moved(self) {
             return false;
         }
         // A scroll decides the split again, as what its list was weighed with, its column's band, can move either way;
         // one it changes leaves the routes the blocks and updates the owners' pass gives them, as a commit does
-        let before = self.host.navigation.split.active.clone();
+        let (before, stamp) = (
+            self.host.navigation.split.active.clone(),
+            self.host.kernel().layout_stamp(),
+        );
         self.sync_split();
         if self.host.navigation.split.active != before {
             return self.sync_owners();
@@ -266,6 +307,10 @@ impl<D: DataSource> Presenter<D> {
                 self.host.log(e);
             }
             self.dirty = true;
+        }
+        // A layout here, the split's or the updates', moved what the boxes reach and the scrollers claim
+        if self.host.kernel().layout_stamp() != stamp {
+            self.sync_reach();
         }
         owed
     }

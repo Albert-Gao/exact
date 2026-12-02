@@ -127,7 +127,7 @@ fn under_the_owner_layout_each_pane_clears_only_the_cutout_on_its_outer_edge() {
 /// `APP`'s split, its routes placed by `placement`, in a navigator the owners'
 /// pass does not visit: the first is another, which a test op makes so after
 /// the plan's checks.
-fn in_another_navigator(placement: &str) -> Presenter<()> {
+fn in_another_navigator(placement: &str, edit: &dyn Fn(String) -> String) -> Presenter<()> {
     let source = (APP.replace("SPLIT", "")).replace("position=\"absolute\" inset=0", placement)
         .replace("  view\n    main", "  view\n    column navigationBack=\"other-back\"\n      text \"Other navigator\"\n    main")
         .replace("            header", "            button id=\"other-back\" press=back testId=\"wrong-back\"\n              text \"Other Back\"\n            header");
@@ -141,7 +141,7 @@ fn in_another_navigator(placement: &str) -> Presenter<()> {
             .map(|line| format!("  {line}\n"))
             .collect::<String>()
     );
-    let mut p = owners(boot_source(1200., &source));
+    let mut p = owners(boot_source(1200., &edit(source)));
     p.host.apply_test_ops(&[exact_kernel::Op::SetProp {
         id: id(&p, "navigator"),
         prop: PropId::NavigationBack,
@@ -158,7 +158,7 @@ fn in_another_navigator(placement: &str) -> Presenter<()> {
 /// list its column, and its back button the cover the list's stack takes.
 #[test]
 fn under_the_owner_layout_a_split_in_another_navigator_gives_its_list_its_column() {
-    let mut p = in_another_navigator("position=\"absolute\" inset=0");
+    let mut p = in_another_navigator("position=\"absolute\" inset=0", &|s| s);
     let home = id(&p, "route-home");
     act(&mut p, "open", vec![exact_runner::Value::str("a")]);
     let item = id(&p, "route-item");
@@ -805,7 +805,7 @@ fn under_the_owner_layout_a_placeholder_below_its_navigators_margin_takes_no_top
 /// of the layout, so its navigator's layout is as it was.
 #[test]
 fn under_the_owner_layout_a_list_refused_from_no_block_keeps_none() {
-    let mut p = in_another_navigator("width=600 height=400");
+    let mut p = in_another_navigator("width=600 height=400", &|s| s);
     let home = id(&p, "route-home");
     assert!(state(&mut p).is_null(), "refused");
     assert_eq!(block(&p, home), None);
@@ -931,5 +931,95 @@ fn under_the_owner_layout_a_list_scrolled_into_a_cutout_clears_it_from_its_inner
         p.box_of(id(&p, "rows")).unwrap().rect.0,
         52.,
         "still clear of the cutout"
+    );
+}
+
+/// A split in a navigator the owners' pass does not visit, refused when its
+/// holder's scroll moves its list out of the cutout whose band let it fit, is
+/// offered again when scrolled back.
+#[test]
+fn under_the_owner_layout_another_navigators_split_is_offered_again_when_scrolled_back() {
+    let wide = |s: String| {
+        s.replace(
+            "    box width=\"100%\" height=\"100%\"\n",
+            "    box viewport-fit=\"cover\" width=\"100%\" height=\"100%\"\n",
+        )
+        .replace(
+            "testId=\"navigator\"",
+            "testId=\"navigator\" overflow-x=\"auto\"",
+        ) + "        box position=\"absolute\" left=2000 width=1 height=1\n"
+    };
+    let mut p = in_another_navigator(
+        r#"width="100%" height=400 padding=16 box-sizing="content-box""#,
+        &wide,
+    );
+    cut(&mut p, 1200., 0., 930.);
+    assert_eq!(p.after_commit(), None);
+    assert!(!state(&mut p).is_null(), "its column's band lets it fit");
+    let navigator = id(&p, "navigator");
+    p.wheel(navigator, 100., 0.).unwrap();
+    assert!(state(&mut p).is_null(), "out of the cutout it does not");
+    p.wheel(navigator, -100., 0.).unwrap();
+    assert_eq!(p.scroll_of(navigator).0, 0.);
+    assert!(!state(&mut p).is_null(), "back over it, it fits again");
+}
+
+/// A kept split whose holder's scroll moves its list's band settles what its
+/// boxes reach with it: the host's reach is the kernel's.
+#[test]
+fn under_the_owner_layout_a_scroll_that_moves_a_kept_lists_band_settles_its_reach() {
+    let source = rooted(r#"width="100%" height=800"#)
+        .replace("main viewport-fit=", r#"main overflow-x="auto" testId="holder" viewport-fit="#)
+        .replace(
+            "            list testId=\"rows\"",
+            "            box testId=\"reacher\" height=10 -exact-safe-area-reach=\"left\"\n            list testId=\"rows\"",
+        )
+        + "      box position=\"absolute\" left=2000 width=1 height=1\n";
+    let mut p = owners(boot_source(500., &source));
+    cut(&mut p, 1200., 52., 0.);
+    assert!(!state(&mut p).is_null());
+    let reacher = p.host.kernel().node(id(&p, "reacher")).unwrap().key;
+    let reach = |p: &Presenter<()>| {
+        (
+            p.host.kernel().box_reach(reacher),
+            p.host.safe_area.reach(reacher),
+        )
+    };
+    let (before, host) = reach(&p);
+    assert_eq!(before.unwrap_or_default(), host);
+    p.wheel(id(&p, "holder"), 20., 0.).unwrap();
+    assert!(!state(&mut p).is_null());
+    let (after, host) = reach(&p);
+    assert_ne!(after, before, "the scroll moved the kernel's reach");
+    assert_eq!(after.unwrap_or_default(), host);
+}
+
+/// A list column scrolled wholly past the window's edge takes none of the
+/// cutout there, and its strip again once scrolled back over it.
+#[test]
+fn under_the_owner_layout_a_list_scrolled_off_the_window_takes_no_band() {
+    let source = rooted(r#"width="100%" height=800"#).replace(
+        "main viewport-fit=",
+        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+    ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
+    let mut p = owners(boot_source(500., &source));
+    cut(&mut p, 1200., 52., 0.);
+    let (home, holder) = (id(&p, "route-home"), id(&p, "holder"));
+    let left = |p: &Presenter<()>| {
+        let updates = p.owner_updates();
+        let update = updates
+            .iter()
+            .find(|(v, _)| *v == home)
+            .map(|(_, u)| u.clone());
+        update.and_then(|u| u.band).map(|b| b[3])
+    };
+    p.wheel(holder, 400., 0.).unwrap();
+    assert_eq!(left(&p), Some(0.), "wholly off the window");
+    p.wheel(holder, -380., 0.).unwrap();
+    assert_eq!(p.scroll_of(holder).0, 20.);
+    assert_eq!(
+        left(&p),
+        Some(72.),
+        "20 past the edge, the cutout's strip from its inner edge"
     );
 }

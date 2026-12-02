@@ -148,6 +148,9 @@ pub(crate) struct State {
     /// Under the owner layout, the split last kept, with the update and covers its list was weighed with, while they
     /// stand: the list's own layout is then the weighing
     weighed: Option<(Split, exact_kernel::OwnerUpdate, Covers)>,
+    /// The box the split last offered lies in, kept or refused, while the navigation offers one: its scroll can change
+    /// what the split is weighed with, so it is watched though no owner lies in it (`SafeArea::owner_anchors`).
+    pub(super) offered: Option<ViewId>,
     /// How many times a list has been weighed in a copy of the layout.
     #[cfg(test)]
     pub(super) weighings: u32,
@@ -653,6 +656,7 @@ impl<D: DataSource> Presenter<D> {
 
     fn apply_split(&mut self) -> Result<(), String> {
         let (next, basis) = self.read_split().unzip();
+        self.host.navigation.split.offered = next.as_ref().map(|s| s.within);
         self.apply_split_to(next, basis)
     }
 
@@ -783,19 +787,10 @@ impl<D: DataSource> Presenter<D> {
         if changed || covers_changed {
             changed |= self.host.project_bars();
         }
-        // The split's owners take their updates with their blocks, before a layout or the stage reads them (LLP 1123
-        // D2): the list the one it was weighed with, each pane's as the bars now stand
-        if let Some((s, update, _)) = self.host.navigation.split.weighed.clone() {
-            let kernel = self.host.runner_mut().kernel_mut();
-            changed |=
-                (kernel.update_owner(s.root, update)).map_err(|e| format!("split list: {e:?}"))?;
-            for id in s.blocks() {
-                if let Some(update) = self.route_update(id, Some(&s), None) {
-                    let kernel = self.host.runner_mut().kernel_mut();
-                    changed |= (kernel.update_owner(id, update))
-                        .map_err(|e| format!("split pane: {e:?}"))?;
-                }
-            }
+        // Where the split changes, the owners take their blocks and updates as it leaves them, before a layout or the
+        // stage reads them (LLP 1123 D2): the list its column's or its page's again, each pane its own
+        if old != next {
+            changed |= self.stage_owners();
         }
         if !receipts.is_empty() {
             self.dirty = true;

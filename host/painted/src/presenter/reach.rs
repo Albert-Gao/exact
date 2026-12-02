@@ -51,12 +51,20 @@ impl<D: DataSource> Presenter<D> {
             Some((node.id, claim))
         })
         .collect();
+        // The whole snapshot is set before a scroll a claim's clamp publishes refreshes the owners, which then runs
+        let outer = !std::mem::replace(&mut self.host.safe_area.settling, true);
         let mut changed = false;
         for (id, reach) in boxes {
             changed |= self.set_box_reach(id, reach);
         }
         for (id, claim) in scrollers {
             changed |= self.set_scroll_claim(id, claim);
+        }
+        if outer {
+            self.host.safe_area.settling = false;
+            if std::mem::take(&mut self.host.safe_area.settle_again) {
+                self.refresh_owner_updates();
+            }
         }
         changed
     }

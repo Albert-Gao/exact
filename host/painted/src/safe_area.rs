@@ -48,6 +48,11 @@ pub(crate) struct SafeArea {
     /// The boxes the owners' allocations lie in, each with how far scrolling moved what lies in it when their updates
     /// were last sent (`Presenter::shown_scroll`), which a scroll compares to send them again (LLP 1123 D2).
     pub(crate) owner_anchors: Vec<(ViewId, (f32, f32))>,
+    /// The owners' updates, reach and claims are being settled (`Presenter::refresh_owner_updates`,
+    /// `Presenter::sync_reach`); a scroll's refresh asked for meanwhile, which a claim's clamp can publish, waits in
+    /// `settle_again` for the settlement to end.
+    pub(crate) settling: bool,
+    pub(crate) settle_again: bool,
 }
 
 impl SafeArea {
