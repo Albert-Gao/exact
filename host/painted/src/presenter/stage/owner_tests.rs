@@ -289,7 +289,7 @@ fn under_the_owner_layout_a_previewed_exit_in_a_sheet_turns_about_the_route_as_l
 }
 
 /// Under the owner layout a fitted sheet is measured on its first frame with the band its route will have: a cutout
-/// reaching past the sheet's side margin narrows its content root, which sizes a box of `100cqw`.
+/// reaching past the sheet's side margin narrows its content root, which sizes a box of `50cqw`.
 #[test]
 fn under_the_owner_layout_a_fitted_sheet_is_measured_with_its_band_on_its_first_frame() {
     let source = r##"routes nav
@@ -333,4 +333,106 @@ component App
         p.stage.sheets[0].heights, first,
         "measured so from the first frame"
     );
+}
+
+/// Under the owner layout a fitted sheet across a fold is measured with the segments of where it rests, from its first
+/// frame through its entrance: a box as wide as its first segment sets its height.
+#[test]
+fn under_the_owner_layout_a_fitted_sheet_across_a_fold_is_measured_with_its_segments() {
+    let source = r##"routes nav
+  home "/"
+    folded "/folded"
+component App
+  action open
+    nav = push(nav, "/folded")
+  view
+    main navigationKey=`${top(nav).id}` navigationBack="back" viewport-fit="cover" width="100%" height="100%"
+      for e in stack(nav) key=e.id
+        if e.name == "home"
+          column navigationKey=`${e.id}` position="absolute" inset=0 padding=16
+            button press=open testId="open" height=40
+              text "Open"
+        if e.name == "folded"
+          column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="fit-content" position="absolute" inset=0
+            box testId="segment" width="100%" height="var(--exact-viewport-segment-width-0-0, 100px)" flex-shrink=0
+"##;
+    let wide = Window {
+        size: (1200.0, 900.0),
+        bars: [STATUS, 0.0, FOOT, 0.0],
+        ..WINDOW
+    };
+    let mut p = phone_source(source);
+    p.host.runner_mut().kernel_mut().set_owner_layout(true);
+    assert_eq!(p.after_commit(), None);
+    assert_eq!(p.set_window(wide), None);
+    // A 12-point hinge down the window's middle, through the 640-point sheet 280 in from either side
+    let halves = [(0.0, 594.0), (606.0, 594.0)].map(|(x, width)| exact_kernel::Rect {
+        x,
+        y: 0.0,
+        width,
+        height: 900.0,
+    });
+    (p.host.runner_mut().kernel_mut())
+        .set_segments(2, 1, halves.to_vec())
+        .unwrap();
+    tap(&mut p, "open");
+    let first = p.stage.sheets[0].heights.clone();
+    after(&mut p, 50.0);
+    assert_eq!(p.stage.sheets[0].heights, first, "entering");
+    after(&mut p, 1000.0);
+    let segment = {
+        let kernel = p.host().kernel();
+        let key = kernel.find_by_test_id("segment")[0];
+        kernel.node_by_key(key).unwrap().frame.height
+    };
+    assert_eq!(segment, 314.0, "the sheet's part left of the hinge");
+    assert_eq!(p.stage.sheets[0].heights, first, "at rest");
+}
+
+/// Under the owner layout a fitted sheet whose tallest stop crosses a fold but which rests below it is measured as it
+/// rests, with no segments: a box as wide as its first segment, 100 points without one, sets its height from its
+/// first frame.
+#[test]
+fn under_the_owner_layout_a_fitted_sheet_is_measured_where_it_rests() {
+    let source = r##"routes nav
+  home "/"
+    low "/low"
+component App
+  action open
+    nav = push(nav, "/low")
+  view
+    main navigationKey=`${top(nav).id}` navigationBack="back" width="100%" height="100%"
+      for e in stack(nav) key=e.id
+        if e.name == "home"
+          column navigationKey=`${e.id}` position="absolute" inset=0 padding=16
+            button press=open testId="open" height=40
+              text "Open"
+        if e.name == "low"
+          column navigationKey=`${e.id}` navigationPresentation="modal" navigationDetent="fit-content" position="absolute" inset=0
+            box testId="segment" width="100%" height="var(--exact-viewport-segment-width-0-0, 100px)" flex-shrink=0
+"##;
+    let mut p = phone_source(source);
+    p.host.runner_mut().kernel_mut().set_owner_layout(true);
+    assert_eq!(p.after_commit(), None);
+    // A 12-point hinge across the 840-point page 300 points down, which a sheet measured across it, 412 points tall,
+    // would rest below
+    let halves = [(0.0, 300.0), (312.0, 528.0)].map(|(y, height)| exact_kernel::Rect {
+        x: 0.0,
+        y,
+        width: 412.0,
+        height,
+    });
+    (p.host.runner_mut().kernel_mut())
+        .set_segments(1, 2, halves.to_vec())
+        .unwrap();
+    tap(&mut p, "open");
+    let first = p.stage.sheets[0].heights.clone();
+    after(&mut p, 1000.0);
+    let segment = {
+        let kernel = p.host().kernel();
+        let key = kernel.find_by_test_id("segment")[0];
+        kernel.node_by_key(key).unwrap().frame.height
+    };
+    assert_eq!(segment, 100.0, "below the fold");
+    assert_eq!(p.stage.sheets[0].heights, first);
 }

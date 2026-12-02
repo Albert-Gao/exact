@@ -47,14 +47,14 @@ impl<D: DataSource> Presenter<D> {
                 .collect();
             for (index, route) in stack.iter().enumerate() {
                 let sheet = sheet_of(&kinds, index);
-                let shown = sheet
+                let place = sheet
                     .and_then(|at| kernel.node(stack[at]))
-                    .and_then(|m| Some((m.key, self.sheet_origin(m.key)?)));
+                    .and_then(|m| self.sheet_place(m.key));
                 // A route in a sheet the stage has not placed yet waits for its place, which its update carries
-                if sheet.is_some() && shown.is_none() {
+                if sheet.is_some() && place.is_none() {
                     continue;
                 }
-                if let Some(update) = self.route_update(*route, split, shown) {
+                if let Some(update) = self.route_update(*route, split, place) {
                     updates.push((*route, update));
                 }
             }
@@ -71,39 +71,41 @@ impl<D: DataSource> Presenter<D> {
         updates
     }
 
-    /// Under the owner layout, give the route of the sheet `modal` its update where the sheet shows it at `origin`, so
-    /// the stage measures it with its band, which no stop of the sheet moves (LLP 1123 D3)
-    pub(super) fn give_sheet_update(
-        &mut self,
-        route: ViewId,
-        modal: exact_kernel::NodeKey,
-        origin: (f32, f32),
-    ) {
-        if !self.host.kernel().owner_layout() {
-            return;
-        }
+    /// Under the owner layout, give a sheet's route `route` its update for the sheet resting in `rests`, shown there
+    pub(super) fn give_sheet_update(&mut self, route: ViewId, rests: [f32; 4]) {
         let split = self.host.navigation.split.active.as_ref();
-        let Some(update) = self.route_update(route, split, Some((modal, origin))) else {
-            return;
-        };
-        if let Err(e) = self
-            .host
-            .runner_mut()
-            .kernel_mut()
-            .update_owner(route, update)
+        let update = self.route_update(route, split, Some(((rests[0], rests[1]), rests)));
+        let kernel = self.host.runner_mut().kernel_mut();
+        if let Some(Err(e)) = update
+            .filter(|_| kernel.owner_layout())
+            .map(|u| kernel.update_owner(route, u))
         {
             self.host.log(format!("sheet update: {e:?}"));
         }
     }
 
-    /// The update of `route`, a route of `split` or in the sheet `shown` gives (its modal and the sheet's origin), or
-    /// else in the page: its allocation is its column, the sheet's block or its parent's box, where the shell shows it,
-    /// and its owner space starts at that allocation's origin, the route lying in it where the band clears.
+    /// Whether a sheet's route `route` lays out alike resting in `a` and in `b`: its updates there differ only in what
+    /// no layout reads, as always outside the owner layout
+    pub(super) fn sheet_rests_alike(&self, route: ViewId, a: [f32; 4], b: [f32; 4]) -> bool {
+        let split = self.host.navigation.split.active.as_ref();
+        let update = |r: [f32; 4]| self.route_update(route, split, Some(((r[0], r[1]), r)));
+        !self.host.kernel().owner_layout()
+            || match (update(a), update(b)) {
+                (Some(a), Some(b)) => super::split::lays_out_alike(&a, &b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+    }
+
+    /// The update of `route`, a route of `split` or of the sheet `sheet` places (where it shows the sheet now and the
+    /// allocation the sheet rests in), or else in the page: its allocation is its column, the sheet's or its parent's
+    /// box, where the shell shows it, and its owner space starts at that allocation's origin, the route lying in it
+    /// where the band clears. A sheet's segments are those of where it rests, as a presented owner is laid out once,
+    /// from its final block and band (LLP 1123, stage 3), while its map and keyboard follow where it is shown.
     pub(super) fn route_update(
         &self,
         route: ViewId,
         split: Option<&super::split::Split>,
-        shown: Option<(exact_kernel::NodeKey, (f32, f32))>,
+        sheet: Option<((f32, f32), [f32; 4])>,
     ) -> Option<OwnerUpdate> {
         let kernel = self.host.kernel();
         let node = kernel.node(route)?;
@@ -111,13 +113,8 @@ impl<D: DataSource> Presenter<D> {
         let bars = self.host.bars();
         let column = split.and_then(|s| s.column(route));
         // The allocation where the window shows it: in the page, less what the boxes it lies in scroll (`shown_scroll`)
-        let (x, y, w, h) = match (shown, column) {
-            (Some((_, at)), _) => {
-                let (w, h) = kernel
-                    .host_block_size(route)
-                    .unwrap_or((node.frame.width, node.frame.height));
-                (at.0, at.1, w, h)
-            }
+        let (x, y, w, h) = match (sheet, column) {
+            (Some((at, rests)), _) => (at.0, at.1, rests[2], rests[3]),
             // A column moves with its split's holder, as the split places its panes (`place_split`)
             (None, Some(c)) => {
                 let holder = split.map_or((0.0, 0.0), |s| self.shown_scroll(s.within));
@@ -186,7 +183,7 @@ impl<D: DataSource> Presenter<D> {
         let bar_route = bars.routes.iter().find(|r| r.route == route);
         let barred = bar_route.is_some();
         let subtitled = bar_route.is_some_and(|r| r.subtitle.is_some());
-        let placed = match (shown, column) {
+        let placed = match (sheet, column) {
             (Some(_), _) => Placed::Sheet,
             (None, Some(c)) => Placed::Column(c),
             (None, None) => Placed::Page,
@@ -194,7 +191,10 @@ impl<D: DataSource> Presenter<D> {
         Some(OwnerUpdate {
             band: Some(band),
             keyboard: self.owner_keyboard((ox, oy)),
-            segments: owner_segments(&env, (x, y, w, h)),
+            segments: owner_segments(
+                &env,
+                sheet.map_or((x, y, w, h), |(_, r)| (r[0], r[1], r[2], r[3])),
+            ),
             window_map: Some(WindowMap([1.0, 0.0, 0.0, 1.0, ox, oy])),
             configuration: Some(self.configuration(barred, subtitled, placed)),
             ..Default::default()

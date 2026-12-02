@@ -474,44 +474,21 @@ impl<D: DataSource> Presenter<D> {
                         .map(str::to_owned),
                 )
             };
-            // Measure `fit-content` at the sheet's actual width (capped at 640 dp)
-            // even on frame 1 before `place_sheets` runs. Only `.width` is checked
-            // because `Kernel::fit_content_height` depends only on the block's width
-            // axis, avoiding redundant re-layout once `place_sheets` sets final height.
-            if presents && fits(detent.as_deref()) {
-                let route_id = stack[i];
-                if self.host.kernel().host_block(route_id).map(|b| b.width)
-                    != Some(BlockAxis::Is(width))
-                {
-                    let block = HostBlock {
-                        tactic: Default::default(),
-                        width: BlockAxis::Is(width),
-                        height: BlockAxis::Is(tallest.round()),
-                    };
-                    if self
-                        .host
-                        .runner_mut()
-                        .kernel_mut()
-                        .set_host_block(route_id, Some(block))
-                        .is_ok()
-                    {
-                        if !self.stage.blocks.contains(&route_id) {
-                            self.stage.blocks.push(route_id);
-                        }
-                        // Measured with the update it takes where the sheet shows it, as tall as its block
-                        self.give_sheet_update(route_id, keys[i], (x, h - tallest));
-                        if let Err(e) = self.host.layout_unauthored() {
-                            self.host.log(e);
-                        }
-                    }
-                }
-            }
+            // A fitted sheet not yet placed, or placed at another width, is measured as it will be laid out at its
+            // tallest stop; one not yet placed again where it first rests, where its update there lays it out otherwise
+            let fitted = presents && fits(detent.as_deref());
+            let staged = self.stage.sheets.iter().any(|s| s.modal == keys[i]);
+            let placed_width = self.host.kernel().host_block(stack[i]).map(|b| b.width);
+            let tall = [x, h - tallest, width, tallest];
             let stamp = self.host.kernel().layout_stamp();
             let kept = (self.stage.sheets.iter())
                 .find(|s| s.modal == keys[i])
                 .and_then(|s| s.measured);
-            let measured = match (presents && fits(detent.as_deref()), kept) {
+            let mut measured = match (fitted, kept) {
                 (false, _) => None,
+                _ if !staged || placed_width != Some(BlockAxis::Is(width)) => {
+                    self.measure_resting(stack[i], keys[i], tall)
+                }
                 (true, Some(m)) if m.0 == stamp => Some(m),
                 (true, _) => self.fit_content(keys[i]),
             };
@@ -521,18 +498,37 @@ impl<D: DataSource> Presenter<D> {
                     w.size.1 - w.bars[2].max(w.cutout[2]),
                 )
             });
-            let resolved = resolve_sheet_stops(
-                presents,
-                detent.as_deref(),
-                h,
-                tallest,
-                status,
-                foot,
-                lift,
-                self.window.keyboard,
-                window_bottom,
-                measured.map(|(_, content)| content),
-            );
+            let window_keyboard = self.window.keyboard;
+            let resolve = |m: Option<((u64, u64, u64), f32)>| {
+                resolve_sheet_stops(
+                    presents,
+                    detent.as_deref(),
+                    h,
+                    tallest,
+                    status,
+                    foot,
+                    lift,
+                    window_keyboard,
+                    window_bottom,
+                    m.map(|(_, content)| content),
+                )
+            };
+            let mut resolved = resolve(measured);
+            if fitted && !staged {
+                let at = initial_rest(
+                    initial.as_deref(),
+                    &resolved.words,
+                    &resolved.dropped,
+                    resolved.fit_idx,
+                    keyboard,
+                );
+                let rest = resolved.heights[at];
+                let rests = [x, h - rest, width, rest];
+                if !self.sheet_rests_alike(stack[i], tall, rests) {
+                    measured = self.measure_resting(stack[i], keys[i], rests);
+                    resolved = resolve(measured);
+                }
+            }
             let said = (detent.clone(), (h, tallest), keyboard, resolved.fit_pair);
             let (words, found, dropped, fit_idx) = (
                 resolved.words,
