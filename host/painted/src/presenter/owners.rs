@@ -33,10 +33,7 @@ impl<D: DataSource> Presenter<D> {
         let Some(root) = found.first().copied() else {
             return Vec::new();
         };
-        let env = kernel.arena().env();
-        let bars = self.host.bars();
         let split = self.host.navigation.split.active.as_ref();
-        let page = self.page_origin();
         let (_, stacks) = crate::navigation::stacks(kernel, root);
         let mut updates = Vec::new();
         for stack in &stacks {
@@ -48,50 +45,82 @@ impl<D: DataSource> Presenter<D> {
                 })
                 .collect();
             for (index, route) in stack.iter().enumerate() {
-                let Some(node) = kernel.node(*route) else {
-                    continue;
-                };
                 let sheet = sheet_of(&kinds, index);
                 let shown = sheet
                     .and_then(|at| kernel.node(stack[at]))
-                    .and_then(|m| self.sheet_origin(m.key));
-                let column = split.and_then(|s| s.column(*route));
-                let (x, y) = match (shown, column) {
-                    (Some(at), _) => at,
-                    // A split route's frame is local to its column; other frames are in the page, which scrolls
-                    (None, Some(c)) => (
-                        c.0 + node.frame.x - self.page.0,
-                        c.1 + node.frame.y - self.page.1,
-                    ),
-                    (None, None) => (node.frame.x - self.page.0, node.frame.y - self.page.1),
-                };
-                let mut band = (bars.bands.get(route).copied())
-                    .unwrap_or([env.top, env.right, env.bottom, env.left]);
-                // A split route meets the window's unsafe sides only where its column does
-                if let Some(c) = column {
-                    band[3] = (env.left - c.0.max(0.0)).max(0.0);
-                    band[1] = (env.right - (self.viewport.0 - c.0 - c.2)).max(0.0);
+                    .and_then(|m| Some((m.key, self.sheet_origin(m.key)?)));
+                if let Some(update) = self.route_update(*route, split, shown) {
+                    updates.push((*route, update));
                 }
-                let bar_route = bars.routes.iter().find(|r| r.route == *route);
-                let barred = bar_route.is_some();
-                let subtitled = bar_route.is_some_and(|r| r.subtitle.is_some());
-                let (ox, oy) = (page.0 + x, page.1 + y);
-                let update = OwnerUpdate {
-                    band: Some(band),
-                    keyboard: self.owner_keyboard((ox, oy)),
-                    segments: owner_segments(&env, (x, y, node.frame.width, node.frame.height)),
-                    window_map: Some(WindowMap([1.0, 0.0, 0.0, 1.0, ox, oy])),
-                    configuration: Some(self.configuration(barred, subtitled, sheet.is_some())),
-                    ..Default::default()
-                };
-                updates.push((*route, update));
             }
         }
         updates
     }
 
-    /// Under the owner layout (LLP 1123, stage 5): each route the shell shows in the page, neither in a sheet nor in a
-    /// split's pane, which give it theirs, takes a block of its parent's size, the page's area it fills, as a route a
+    /// The update of `route`, a route of `split` or in the sheet `shown` gives (its modal and the sheet's origin), or
+    /// else in the page: its allocation is its column, the sheet's block or its parent's box, where the shell shows it,
+    /// and its owner space starts at that allocation's origin, the route lying in it where the band clears.
+    pub(super) fn route_update(
+        &self,
+        route: ViewId,
+        split: Option<&super::split::Split>,
+        shown: Option<(exact_kernel::NodeKey, (f32, f32))>,
+    ) -> Option<OwnerUpdate> {
+        let kernel = self.host.kernel();
+        let node = kernel.node(route)?;
+        let env = kernel.arena().env();
+        let bars = self.host.bars();
+        let column = split.and_then(|s| s.column(route));
+        // The allocation in the page, which scrolls
+        let (x, y, w, h) = match (shown, column) {
+            (Some((_, at)), _) => {
+                let (w, h) = kernel
+                    .host_block_size(route)
+                    .unwrap_or((node.frame.width, node.frame.height));
+                (at.0, at.1, w, h)
+            }
+            (None, Some(c)) => (c.0 - self.page.0, c.1 - self.page.1, c.2, c.3),
+            (None, None) => {
+                let parent = (node.parent)
+                    .and_then(|p| kernel.node(p))
+                    .map_or(node.frame, |p| p.frame);
+                (
+                    parent.x - self.page.0,
+                    parent.y - self.page.1,
+                    parent.width,
+                    parent.height,
+                )
+            }
+        };
+        let mut band =
+            (bars.bands.get(&route).copied()).unwrap_or([env.top, env.right, env.bottom, env.left]);
+        // A split route meets the window's unsafe sides only where its column does
+        if let Some(c) = column {
+            band[3] = (env.left - c.0.max(0.0)).max(0.0);
+            band[1] = (env.right - (self.viewport.0 - c.0 - c.2)).max(0.0);
+        }
+        let bar_route = bars.routes.iter().find(|r| r.route == route);
+        let barred = bar_route.is_some();
+        let subtitled = bar_route.is_some_and(|r| r.subtitle.is_some());
+        let page = self.page_origin();
+        let (ox, oy) = (page.0 + x, page.1 + y);
+        let placed = match (shown, column) {
+            (Some(_), _) => Placed::Sheet,
+            (None, Some(c)) => Placed::Column(c),
+            (None, None) => Placed::Page,
+        };
+        Some(OwnerUpdate {
+            band: Some(band),
+            keyboard: self.owner_keyboard((ox, oy)),
+            segments: owner_segments(&env, (x, y, w, h)),
+            window_map: Some(WindowMap([1.0, 0.0, 0.0, 1.0, ox, oy])),
+            configuration: Some(self.configuration(barred, subtitled, placed)),
+            ..Default::default()
+        })
+    }
+
+    /// Under the owner layout (LLP 1123, stage 5): each route of the first navigation root's stacks that the shell shows
+    /// in the page, neither in a sheet nor in a split's column, which give it theirs, takes a block of its parent's size, the page's area it fills, as a route a
     /// UIKit stack holds is laid out in its controller's view; so every route is an owner, and the kernel takes each
     /// one's update, whose band its content root clears (D2, D3). Whether a block or an update changed, which a layout
     /// follows here; each box's reach and each scroller's claim follow the layout (`sync_reach`).
@@ -183,8 +212,9 @@ impl<D: DataSource> Presenter<D> {
 
     /// The identity of a route's configuration, which an `observed-max` reader keeps its largest band for (D9): the
     /// window's size, where the page lies in it and the page's size, the room the route's own bars take (including
-    /// any subtitle top growth), whether the route has a top bar and the navigation bar shows, and whether it is in a sheet.
-    fn configuration(&self, barred: bool, subtitled: bool, sheeted: bool) -> u64 {
+    /// any subtitle top growth), whether the route has a top bar and the navigation bar shows, and where the shell lays it
+    /// out: the page, a sheet or a split's column.
+    fn configuration(&self, barred: bool, subtitled: bool, placed: Placed) -> u64 {
         let mut h = DefaultHasher::new();
         let window = self.window().map_or((0.0, 0.0), |w| w.size);
         let bars = self.host.bars();
@@ -208,9 +238,26 @@ impl<D: DataSource> Presenter<D> {
         ] {
             v.to_bits().hash(&mut h);
         }
-        (barred, bars.tabs.is_some(), sheeted).hash(&mut h);
+        (barred, bars.tabs.is_some()).hash(&mut h);
+        // Where the shell lays it out: a move into or out of a pane or a sheet starts a fresh measurement
+        match placed {
+            Placed::Page => 0u8.hash(&mut h),
+            Placed::Sheet => 1u8.hash(&mut h),
+            Placed::Column((x, y, w, ht)) => {
+                2u8.hash(&mut h);
+                [x, y, w, ht].iter().for_each(|v| v.to_bits().hash(&mut h));
+            }
+        }
         h.finish()
     }
+}
+
+/// Where the shell lays a route out, which its configuration's identity holds.
+#[derive(Clone, Copy)]
+enum Placed {
+    Page,
+    Sheet,
+    Column(crate::paint::Rect4),
 }
 
 /// The document's segments in `env`, in the viewport's points, clipped to an owner that lies at `(x, y)` in the page and

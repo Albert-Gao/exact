@@ -32,7 +32,10 @@ fn under_the_owner_layout_the_list_is_a_pane_in_its_columns_block() {
         320.
     );
     assert_eq!(p.box_of(id(&p, "rows")).unwrap().rect.0, 0.);
-    assert_eq!(p.host.kernel().host_block_shown(home), BlockShown::Beside);
+    assert_eq!(
+        p.host.kernel().host_block_shown(home),
+        BlockShown::Alongside
+    );
     // Live beside the detail, not live under a presentation over both
     tap(&mut p, "a");
     assert!(!p.host.runner().inactive(id(&p, "a")));
@@ -40,13 +43,17 @@ fn under_the_owner_layout_the_list_is_a_pane_in_its_columns_block() {
     assert_eq!(p.host.kernel().host_block_shown(home), BlockShown::Under);
     assert!(p.host.runner().inactive(id(&p, "a")));
     tap(&mut p, "close");
-    assert_eq!(p.host.kernel().host_block_shown(home), BlockShown::Beside);
+    assert_eq!(
+        p.host.kernel().host_block_shown(home),
+        BlockShown::Alongside
+    );
     // Without the split it is an ordinary route again, in a block of its parent's size
-    assert_eq!(p.resize(800., 800.), None);
+    // Below every host's width for a split
+    assert_eq!(p.resize(500., 800.), None);
     assert!(state(&mut p).is_null());
     assert_eq!(
         block(&p, home),
-        Some((BlockAxis::Is(800.), BlockAxis::Is(800.)))
+        Some((BlockAxis::Is(500.), BlockAxis::Is(800.)))
     );
     assert_eq!(p.host.kernel().host_block_shown(home), BlockShown::InStack);
     assert_eq!(p.resize(1200., 800.), None);
@@ -66,12 +73,16 @@ fn under_the_owner_layout_a_list_is_refused_only_where_its_margin_box_leaves_its
         let source =
             (APP.replace("SPLIT", "")).replace("position=\"absolute\" inset=0", attributes);
         // Too narrow to split until the owner layout is on, so its trial is the owner layout's
-        let mut p = owners(boot_source(800., &source));
+        let mut p = owners(boot_source(500., &source));
         assert!(state(&mut p).is_null());
         assert_eq!(p.resize(1200., 800.), None);
         assert_eq!(state(&mut p).is_null(), !splits, "{attributes}");
         assert_eq!(p.after_commit(), None);
         assert_eq!(state(&mut p).is_null(), !splits, "{attributes}");
+        // Refused, it is an ordinary route again, in a block of its parent's size
+        let home = id(&p, "route-home");
+        let width = if splits { 320. } else { 1200. };
+        assert_eq!(block(&p, home).map(|(w, _)| w), Some(BlockAxis::Is(width)));
         let logs = p.host.agent(r#"{"op":"logs"}"#);
         let refusals = usize::from(!splits);
         assert_eq!(logs.matches("cannot narrow").count(), refusals, "{logs}");
@@ -149,4 +160,173 @@ fn under_the_owner_layout_a_split_in_another_navigator_gives_its_list_its_column
     );
     assert_eq!(cover(&p, id(&p, "back-item")), Some(HostCover::Whole));
     assert_eq!(cover(&p, id(&p, "wrong-back")), None);
+}
+
+/// A box drawn over the list, after it among the routes' siblings, takes the
+/// point over it for the shell and for `elementFromPoint` alike: the list lies
+/// in a column of its own, in its place among its siblings.
+#[test]
+fn under_the_owner_layout_a_box_drawn_over_the_list_takes_the_point_over_it() {
+    let source = (APP.replace("SPLIT", ""))
+        .replace(
+            "  state value",
+            "  state found = \"\"\n  action probe(x: number, y: number)\n    found = match elementFromPoint(x, y) { case some(id) => id, case none => \"none\" }\n  state value",
+        )
+        .replace(
+            "              text \"Close\"\n",
+            "              text \"Close\"\n        if e.name == \"home\"\n          box id=\"over\" position=\"absolute\" left=0 top=200 width=320 height=60 background-color=\"#00ff00\" testId=\"over-list\"\n",
+        );
+    let mut p = owners(boot_source(1200., &source));
+    tap(&mut p, "a");
+    assert!(!state(&mut p).is_null(), "it splits");
+    let over = id(&p, "over-list");
+    assert_eq!(p.hit(100., 230.), Some(over));
+    act(
+        &mut p,
+        "probe",
+        vec![
+            exact_runner::Value::Number(100.),
+            exact_runner::Value::Number(230.),
+        ],
+    );
+    assert_eq!(
+        p.host.runner().slot("found"),
+        Some(&exact_runner::Value::str("over"))
+    );
+}
+
+/// `p`'s window, `width` by 800, with a cutout `left` and `right` points deep.
+fn cut(p: &mut Presenter<()>, width: f32, left: f32, right: f32) {
+    p.serve_windows(Box::new(SplitSurface));
+    assert_eq!(p.serve_bars(Box::new(SplitSurface)), None);
+    let window = Window {
+        size: (width, 800.),
+        cutout: [0., right, 0., left],
+        ..Default::default()
+    };
+    assert_eq!(p.set_window(window), None);
+    p.frame();
+}
+
+/// The list's root as `attributes` place it instead of filling its parent, in
+/// a page that covers the window's cutouts, with no bars.
+fn rooted(attributes: &str) -> String {
+    (APP.replace("SPLIT", ""))
+        .replace("position=\"absolute\" inset=0", attributes)
+        .replace(
+            "main navigationKey",
+            r#"main viewport-fit="cover" navigationKey"#,
+        )
+        .replace(
+            "column navigationKey=",
+            r#"column navigationBar="none" navigationKey="#,
+        )
+}
+
+/// The trial lays the list out with its column's band: a cutout on the
+/// window's right, which the page's band holds and the column's does not,
+/// leaves a list its padding widens past its column refused.
+#[test]
+fn under_the_owner_layout_the_trial_lays_the_list_out_with_its_columns_band() {
+    let source = rooted(r#"width="100%" height=800 padding=16 box-sizing="content-box""#);
+    // The page's band holds the cutout before the split's trial
+    let mut p = owners(boot_source(500., &source));
+    cut(&mut p, 500., 0., 52.);
+    cut(&mut p, 1200., 0., 52.);
+    assert!(
+        state(&mut p).is_null(),
+        "refused in its column, which the cutout misses"
+    );
+    // Back in the page, in a block of its parent's size
+    let home = id(&p, "route-home");
+    let parent = p.host.kernel().node(home).unwrap().parent.unwrap();
+    let size = p.host.kernel().node(parent).unwrap().frame;
+    let page = (BlockAxis::Is(size.width), BlockAxis::Is(size.height));
+    assert_eq!(block(&p, home), Some(page));
+}
+
+/// The trial reads the list's margins as its layout resolved them: a
+/// percentage of the width its column leaves after the band.
+#[test]
+fn under_the_owner_layout_the_trial_reads_the_lists_resolved_margins() {
+    let source = rooted(r#"width="90%" margin-right="10%" height=800"#);
+    let mut p = owners(boot_source(500., &source));
+    cut(&mut p, 500., 52., 0.);
+    cut(&mut p, 1200., 52., 0.);
+    assert!(!state(&mut p).is_null(), "it fits its column");
+}
+
+/// A split route's owner space starts at its column: the window map puts
+/// what the route lays out where the shell draws it.
+#[test]
+fn under_the_owner_layout_a_split_routes_window_map_starts_at_its_column() {
+    let source = APP
+        .replace("SPLIT", "")
+        .replace("main navigationKey", r#"main viewport-fit="cover" navigationKey"#)
+        .replace("column navigationKey=", r#"column navigationBar="none" navigationKey="#)
+        .replace("list testId=\"rows\"", "list id=\"rows\" testId=\"rows\"")
+        .replace("component App", "shape Seen\n  available: bool\n  generation: number\n  frame: option<DOMRect>\ncomponent App")
+        .replace(
+            "  state value",
+            "  resource seen = exactGeometry(\"rows\", \"window\") as shape Seen\n  state seenX = -1\n  action look\n    seenX = match seen.frame { case some(f) => f.x, case none => -1 }\n  state value",
+        );
+    let mut p = owners(boot_source(1200., &source));
+    cut(&mut p, 1200., 52., 0.);
+    assert_eq!(p.after_commit(), None);
+    let painted = p.box_of(id(&p, "rows")).unwrap().rect.0;
+    assert_eq!(painted, 52.);
+    act(&mut p, "look", vec![]);
+    assert_eq!(
+        p.host.runner().slot("seenX"),
+        Some(&exact_runner::Value::Number(52.))
+    );
+}
+
+/// Moving between the page and a pane at one window size changes a route's
+/// configuration's identity, so an `observed-max` reader measures afresh.
+#[test]
+fn under_the_owner_layout_a_route_moving_out_of_its_pane_changes_its_configuration() {
+    let source = rooted(r#"width=(wide ? 600 : 320) height=800"#).replace(
+        "  state value",
+        "  state wide = false\n  action widen\n    wide = true\n  state value",
+    );
+    let mut p = owners(boot_source(1200., &source));
+    tap(&mut p, "a");
+    assert!(!state(&mut p).is_null());
+    let item = id(&p, "route-item");
+    let identity = |p: &Presenter<()>| {
+        (p.owner_updates().into_iter())
+            .find(|(view, _)| *view == item)
+            .and_then(|(_, update)| update.configuration)
+    };
+    let in_pane = identity(&p);
+    act(&mut p, "widen", vec![]);
+    assert!(
+        state(&mut p).is_null(),
+        "a list wider than its column ends the split"
+    );
+    assert_ne!(identity(&p), in_pane);
+}
+
+/// Under a full-screen route that shows the split through it and a route
+/// pushed over that, which hides the page, the list is hidden as the detail is.
+#[test]
+fn under_the_owner_layout_the_list_is_hidden_where_navigation_hides_the_detail() {
+    let source = (APP.replace("SPLIT", ""))
+        .replace(r#"(e.name == "sheet" ? "modal" : "push")"#, r#"(e.name == "sheet" ? "fullscreen" : "push")"#)
+        .replace(
+            "navigationSplit=(e.name == \"home\" ? \"\" : \"\")",
+            "navigationSplit=(e.name == \"home\" ? \"\" : \"\") background-color=(e.name == \"sheet\" ? \"#00000040\" : \"#ffffff\")",
+        );
+    let mut p = owners(boot_source(1200., &source));
+    tap(&mut p, "a");
+    tap(&mut p, "sheet-item");
+    let home = id(&p, "route-home");
+    assert_eq!(
+        p.host.kernel().host_block_shown(home),
+        BlockShown::Under,
+        "shown through it"
+    );
+    act(&mut p, "deeper", vec![]);
+    assert_eq!(p.host.kernel().host_block_shown(home), BlockShown::Hidden);
 }

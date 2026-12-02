@@ -1,7 +1,7 @@
 //! @ref LLP 1115.004 D16 — Windows list/details.
-//! @ref LLP 1115.002 D4 — the root list stays in the page; details have pane blocks.
+//! @ref LLP 1115.002 D4 — the root list stays in the page, narrowed to its column; details have pane blocks.
+//! @ref LLP 1123 D2 — under the owner layout the list is a pane too, in a block of its column.
 use super::*;
-use exact_kernel::props::Presentation;
 use exact_kernel::{BlockAxis, BlockShown, BlockSpace, HostBlock, HostCover, Kernel, NodeKey};
 use exact_runner::{instance::InstanceStep, InputCommit, Runner};
 use std::collections::{BTreeSet, VecDeque};
@@ -96,9 +96,17 @@ struct RetainedList {
 struct Refusal {
     style: exact_kernel::StyleProps,
     allocation: Rect4,
-    /// The viewport the root's viewport lengths resolve against, which the split's own layout cannot move
-    viewport: (f32, f32),
+    basis: Basis,
     columns: Vec<f32>,
+}
+
+/// What a trial's fit depends on besides the root's style and its allocation, which the split's own layout cannot
+/// move: the viewport the root's viewport lengths resolve against, and the window's unsafe sides, left and right, which
+/// its column's band follows under the owner layout.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Basis {
+    viewport: (f32, f32),
+    sides: (f32, f32),
 }
 
 #[derive(Default)]
@@ -377,7 +385,7 @@ impl<D: DataSource> Presenter<D> {
 
     /// The split the stack asks for, and the viewport its trial is judged against beside it, outside the `Split` a
     /// shown split compares to know whether to lay out again.
-    fn read_split(&mut self) -> Option<(Split, (f32, f32))> {
+    fn read_split(&mut self) -> Option<(Split, Basis)> {
         self.take_split_receipts();
         self.validate_split_rows();
         let stack = self.host.shown_stack()?.to_vec();
@@ -435,10 +443,14 @@ impl<D: DataSource> Presenter<D> {
         let viewport = env
             .screen
             .unwrap_or((env.viewport_width, env.viewport_height));
+        let basis = Basis {
+            viewport,
+            sides: (env.left, env.right),
+        };
         if (self.host.navigation.split.refused.get(&key)).is_some_and(|r| {
             kernel.node(root).is_some_and(|n| r.style == *n.style)
                 && r.allocation == rect
-                && r.viewport == viewport
+                && r.basis == basis
                 && r.columns.contains(&list_width)
         }) {
             return None;
@@ -511,16 +523,15 @@ impl<D: DataSource> Presenter<D> {
                 placeholder,
                 inert: stack.len() > routes.len() + 1,
                 list_block: kernel.owner_layout(),
-                hidden: stack.iter().skip(routes.len() + 1).any(|id| {
-                    kernel.node(*id).is_some_and(|n| {
-                        n.props.presentation() == Some(Presentation::FullScreen)
-                            && !crate::navigation::over_page(&n)
-                    })
-                }),
+                // Hidden as navigation hides its last route, which the presentations over the split decide
+                hidden: self
+                    .host
+                    .route_visibility(*routes.last().unwrap_or(&root))
+                    .0,
                 routes,
                 chevrons,
             },
-            viewport,
+            basis,
         ))
     }
 
@@ -605,15 +616,11 @@ impl<D: DataSource> Presenter<D> {
     }
 
     fn apply_split(&mut self) -> Result<(), String> {
-        let (next, viewport) = self.read_split().unzip();
-        self.apply_split_to(next, viewport)
+        let (next, basis) = self.read_split().unzip();
+        self.apply_split_to(next, basis)
     }
 
-    fn apply_split_to(
-        &mut self,
-        next: Option<Split>,
-        viewport: Option<(f32, f32)>,
-    ) -> Result<(), String> {
+    fn apply_split_to(&mut self, next: Option<Split>, basis: Option<Basis>) -> Result<(), String> {
         let old = self.host.navigation.split.active.clone();
         let mut changed = old != next;
         if let Some(old) = old
@@ -741,10 +748,12 @@ impl<D: DataSource> Presenter<D> {
             // The list in its column, beside the detail as UIKit's primary column shows it: live, or not live under a
             // presentation, or not shown under one that hides the page
             if s.list_block {
+                // Its update, its band clipped to its column, before the trial lays it out
+                let update = self.route_update(s.root, Some(s), None);
                 let shown = match (s.hidden, s.inert) {
                     (true, _) => BlockShown::Hidden,
                     (false, true) => BlockShown::Under,
-                    (false, false) => BlockShown::Beside,
+                    (false, false) => BlockShown::Alongside,
                 };
                 let list = s.list();
                 let block = HostBlock {
@@ -762,6 +771,9 @@ impl<D: DataSource> Presenter<D> {
                     .set_block_space(s.root, BlockSpace::Own)
                     .unwrap_or(false);
                 changed |= kernel.set_host_block_shown(s.root, shown);
+                if let Some(update) = update {
+                    changed |= kernel.update_owner(s.root, update).unwrap_or(false);
+                }
             }
         }
         self.host.navigation.split.active = next.clone();
@@ -782,14 +794,12 @@ impl<D: DataSource> Presenter<D> {
             let kernel = self.host.kernel();
             let root = kernel.node(s.root).ok_or("split list removed")?;
             let (content, fits) = match s.list_block {
-                // In its column's block the list's margin box lies inside the column
+                // In its column's block the list's margin box, as the trial's layout resolved its margins, lies inside
+                // the column
                 true => {
-                    let env = kernel.env_of(root.id);
-                    let style = root.style;
-                    let start = root.frame.x - style.margin_left.at_basis(&env, s.list_width);
-                    let end = root.frame.x
-                        + root.frame.width
-                        + style.margin_right.at_basis(&env, s.list_width);
+                    let [_, right, _, left] = kernel.resolved_margins(root.key).unwrap_or_default();
+                    let start = root.frame.x - left;
+                    let end = root.frame.x + root.frame.width + right;
                     (end, start > -0.5 && end < s.list_width + 0.5)
                 }
                 // Validate the column boundary even when a wider cutout also covers its end.
@@ -806,12 +816,10 @@ impl<D: DataSource> Presenter<D> {
                 // Kept against the root's style as the trial's layout left it, and the viewport read before it
                 let (key, style) = (root.key, root.style.clone());
                 let refused = &mut self.host.navigation.split.refused;
-                if let Some(viewport) = viewport {
+                if let Some(basis) = basis {
                     match refused.get_mut(&key) {
                         Some(r)
-                            if r.style == style
-                                && r.allocation == s.rect
-                                && r.viewport == viewport =>
+                            if r.style == style && r.allocation == s.rect && r.basis == basis =>
                         {
                             if !r.columns.contains(&s.list_width) {
                                 r.columns.push(s.list_width);
@@ -824,7 +832,7 @@ impl<D: DataSource> Presenter<D> {
                                 Refusal {
                                     style,
                                     allocation: s.rect,
-                                    viewport,
+                                    basis,
                                     columns,
                                 },
                             );

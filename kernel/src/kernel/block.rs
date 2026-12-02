@@ -136,8 +136,14 @@ pub enum BlockShown {
     /// As its stack shows it: live when it is the top.
     #[default]
     InStack,
-    /// Beside the top, live: a split's list column beside its detail.
+    /// Beside the top, live: a split's list column beside its detail, which a
+    /// point meets in front of the stack's last route, whose view spans the
+    /// list's column on iOS 26.
     Beside,
+    /// Beside the top, live, in a column of its own that the top's does not
+    /// span: a painted split's list beside its detail's pane, which a point
+    /// meets in its place among its siblings, as the host draws it.
+    Alongside,
     /// Under a pane shown over it, not live though shown: a split's detail
     /// under the list that overlays it, and a split's columns under a sheet.
     Under,
