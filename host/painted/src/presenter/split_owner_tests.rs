@@ -728,7 +728,9 @@ fn under_the_owner_layout_a_list_is_weighed_once_for_each_column() {
         .replace(
             "position=\"absolute\" inset=0 testId",
             "position=\"absolute\" inset=0 min-width=400 testId",
-        );
+        )
+        .replace("main navigationKey", "main overflow=\"auto\" testId=\"holder\" navigationKey")
+        + "      box position=\"absolute\" top=2000 width=1 height=1\n";
     let mut p = owners(boot_source(1200., &source));
     let weighed = |p: &Presenter<()>| p.host.navigation.split.weighings;
     p.sync_split();
@@ -741,6 +743,11 @@ fn under_the_owner_layout_a_list_is_weighed_once_for_each_column() {
         first,
         "not again while nothing it read has moved"
     );
+    // A scroll that moves only where the window shows it lays nothing out, and weighs nothing
+    let holder = id(&p, "holder");
+    p.wheel(holder, 0., 100.).unwrap();
+    assert_eq!(p.scroll_of(holder).1, 100.);
+    assert_eq!(weighed(&p), first, "nor for a scroll");
     act(&mut p, "narrower", vec![]);
     let narrower = weighed(&p);
     assert!(narrower > first, "weighed for 250");
@@ -872,7 +879,8 @@ fn under_the_owner_layout_a_fitted_pages_split_takes_no_band_from_its_cutouts() 
 
 /// A list that fits its column only by the band of a cutout its column meets
 /// is weighed again when its holder's scroll moves the column out of the
-/// cutout, and refused.
+/// cutout, and refused, standing in its page block again at once; scrolled
+/// back, it splits again.
 #[test]
 fn under_the_owner_layout_a_scroll_that_moves_a_list_out_of_its_cutout_weighs_it_again() {
     let source = rooted(r#"width="100%" height=800 padding=16 box-sizing="content-box""#).replace(
@@ -889,4 +897,39 @@ fn under_the_owner_layout_a_scroll_that_moves_a_list_out_of_its_cutout_weighs_it
     p.wheel(holder, 100., 0.).unwrap();
     assert_eq!(p.scroll_of(holder).0, 100.);
     assert!(state(&mut p).is_null(), "out of the cutout it does not");
+    let home = id(&p, "route-home");
+    assert_eq!(
+        block(&p, home).map(|(w, _)| w),
+        Some(BlockAxis::Is(1200.)),
+        "its page block"
+    );
+    p.wheel(holder, -100., 0.).unwrap();
+    assert_eq!(p.scroll_of(holder).0, 0.);
+    assert!(
+        !state(&mut p).is_null(),
+        "back over the cutout it fits again"
+    );
+}
+
+/// A list column scrolled past the window's edge into a left cutout clears
+/// the strip from its inner edge: its content stays clear of the cutout.
+#[test]
+fn under_the_owner_layout_a_list_scrolled_into_a_cutout_clears_it_from_its_inner_edge() {
+    let source = rooted(r#"width="100%" height=800"#).replace(
+        "main viewport-fit=",
+        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+    ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
+    let mut p = owners(boot_source(500., &source));
+    cut(&mut p, 1200., 52., 0.);
+    assert!(!state(&mut p).is_null());
+    assert_eq!(p.box_of(id(&p, "rows")).unwrap().rect.0, 52.);
+    let holder = id(&p, "holder");
+    p.wheel(holder, 20., 0.).unwrap();
+    assert_eq!(p.scroll_of(holder).0, 20.);
+    p.frame();
+    assert_eq!(
+        p.box_of(id(&p, "rows")).unwrap().rect.0,
+        52.,
+        "still clear of the cutout"
+    );
 }

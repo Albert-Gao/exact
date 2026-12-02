@@ -121,12 +121,18 @@ impl<D: DataSource> Presenter<D> {
         // reaches into them, and its own bars' room besides
         if column.is_some() {
             let window = self.window().map_or(self.viewport, |w| w.size);
-            let strip = |inset: f32, distance: f32| (inset - distance.max(0.0)).max(0.0);
+            // An inset's strip reaches from the window's edge to the inset's inner edge: into the allocation by the inset
+            // less the allocation's distance from that edge, which a scroll past the edge makes negative, within the
+            // allocation; no inset reaches nothing
+            let strip = |inset: f32, distance: f32, extent: f32| match inset > 0.0 {
+                true => (inset - distance).clamp(0.0, extent),
+                false => 0.0,
+            };
             let system = [
-                strip(env.top, oy),
-                strip(env.right, window.0 - ox - w),
-                strip(env.bottom, window.1 - oy - h),
-                strip(env.left, ox),
+                strip(env.top, oy, h),
+                strip(env.right, window.0 - ox - w, w),
+                strip(env.bottom, window.1 - oy - h, h),
+                strip(env.left, ox, w),
             ];
             let chrome = bars.chrome.get(&route).copied().unwrap_or_default();
             band = std::array::from_fn(|e| chrome[e].max(system[e]));
@@ -246,13 +252,12 @@ impl<D: DataSource> Presenter<D> {
         if !self.host.kernel().owner_layout() || !moved(self) {
             return false;
         }
-        // A scroll that moves what the split's list was weighed with, as its column's band, weighs it again
-        let weighed = self.host.navigation.split.weighed();
-        if weighed.is_some_and(|(s, u)| {
-            (self.route_update(s.root, Some(&s), None))
-                .is_none_or(|now| !super::split::lays_out_alike(&now, &u))
-        }) {
-            self.sync_split();
+        // A scroll decides the split again, as what its list was weighed with, its column's band, can move either way;
+        // one it changes leaves the routes the blocks and updates the owners' pass gives them, as a commit does
+        let before = self.host.navigation.split.active.clone();
+        self.sync_split();
+        if self.host.navigation.split.active != before {
+            return self.sync_owners();
         }
         let updates = self.owner_updates();
         let owed = self.apply_owner_updates(updates);

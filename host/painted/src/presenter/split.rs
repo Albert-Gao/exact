@@ -102,8 +102,9 @@ struct Refusal {
 }
 
 /// What the list was weighed with in a column (LLP 1123 D9): the owner update, whose band, keyboard, segments and
-/// configuration its readers can read, the covers, and the kernel's stamp, which moves with any change a weighing could
-/// read (`Kernel::layout_stamp`).
+/// configuration its readers can read, the covers, and the kernel's stamp (`Kernel::layout_stamp`), which moves with
+/// every commit that changes something and every layout: a refusal is read again only while nothing of the document has
+/// changed, a conservative stamp for what a weighing could read.
 #[derive(PartialEq)]
 struct Weighing {
     update: exact_kernel::OwnerUpdate,
@@ -211,11 +212,6 @@ impl Tab {
     }
 }
 impl State {
-    /// The split last kept and the update its list was weighed with, while they stand.
-    pub(super) fn weighed(&self) -> Option<(Split, exact_kernel::OwnerUpdate)> {
-        (self.weighed.as_ref()).map(|(s, u, _)| (s.clone(), u.clone()))
-    }
-
     fn retained_list<D: DataSource>(&self, runner: &Runner<D>, root: ViewId) -> Option<ViewId> {
         let kernel = runner.kernel();
         let retained = self.retained.get(&kernel.node(root)?.key)?.as_ref()?;
