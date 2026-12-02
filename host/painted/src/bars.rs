@@ -331,8 +331,8 @@ impl<D: DataSource> Host<D> {
                         });
                     }
                     let frame = node.frame;
-                    // A detail's frame is local to its pane. Other route frames are in the page.
-                    let x = frame.x + split.filter(|s| s.block(*route)).map_or(0., |s| s.pane().0);
+                    // A split route's frame is local to its column. Other route frames are in the page.
+                    let x = frame.x + split.and_then(|s| s.column(*route)).map_or(0., |c| c.0);
                     let (left, right) = sides(x, x + frame.width);
                     let cover = [top, right, below, left];
                     if cover != [0.0; 4] {

@@ -2,7 +2,7 @@
 //! @ref LLP 1115.002 D4 — the root list stays in the page; details have pane blocks.
 use super::*;
 use exact_kernel::props::Presentation;
-use exact_kernel::{BlockAxis, HostBlock, HostCover, Kernel, NodeKey};
+use exact_kernel::{BlockAxis, BlockShown, BlockSpace, HostBlock, HostCover, Kernel, NodeKey};
 use exact_runner::{instance::InstanceStep, InputCommit, Runner};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::mpsc;
@@ -36,6 +36,9 @@ pub(crate) struct Split {
     pub row: Option<ViewId>,
     pub placeholder: Option<ViewId>,
     pub inert: bool,
+    /// Whether the list is laid out in its column's block, as the owner layout lays each split route out in its own
+    /// (LLP 1123 D2), rather than narrowed in the page by a cover.
+    pub list_block: bool,
     pub hidden: bool,
     pub chevrons: BTreeSet<ViewId>,
 }
@@ -51,6 +54,18 @@ impl Split {
     }
     pub(crate) fn block(&self, id: ViewId) -> bool {
         self.routes.contains(&id) || self.placeholder == Some(id)
+    }
+    /// The list's column, in page coordinates.
+    pub(crate) fn list(&self) -> Rect4 {
+        (self.rect.0, self.rect.1, self.list_width, self.rect.3)
+    }
+    /// Where the block `id` is laid out in lies, in page coordinates, where the split gives it one: a detail's pane,
+    /// and the list's column where the list has a block (`list_block`).
+    pub(crate) fn column(&self, id: ViewId) -> Option<Rect4> {
+        match self.block(id) {
+            true => Some(self.pane()),
+            false => (self.list_block && id == self.root).then(|| self.list()),
+        }
     }
     fn blocks(&self) -> impl Iterator<Item = ViewId> + '_ {
         self.routes.iter().copied().chain(self.placeholder)
@@ -495,6 +510,7 @@ impl<D: DataSource> Presenter<D> {
                 row,
                 placeholder,
                 inert: stack.len() > routes.len() + 1,
+                list_block: kernel.owner_layout(),
                 hidden: stack.iter().skip(routes.len() + 1).any(|id| {
                     kernel.node(*id).is_some_and(|n| {
                         n.props.presentation() == Some(Presentation::FullScreen)
@@ -600,12 +616,19 @@ impl<D: DataSource> Presenter<D> {
     ) -> Result<(), String> {
         let old = self.host.navigation.split.active.clone();
         let mut changed = old != next;
-        if let Some(root) = old
+        if let Some(old) = old
             .as_ref()
-            .map(|s| s.root)
-            .filter(|root| next.as_ref().is_none_or(|s| s.root != *root))
+            .filter(|old| next.as_ref().is_none_or(|s| s.root != old.root))
         {
-            self.host.runner_mut().place_blocks(&[(root, None)]);
+            self.host.runner_mut().place_blocks(&[(old.root, None)]);
+            // Its column's block goes with the split; the routes' own come back with the owners (`sync_owners`)
+            if old.list_block && self.host.kernel().node(old.root).is_some() {
+                let kernel = self.host.runner_mut().kernel_mut();
+                kernel.set_host_block_shown(old.root, BlockShown::InStack);
+                (kernel.set_host_block(old.root, None))
+                    .map_err(|e| format!("split block: {e:?}"))?;
+                changed = true;
+            }
         }
         let mut receipts = Vec::new();
         let placeholder = next.as_ref().and_then(|s| s.placeholder);
@@ -628,26 +651,29 @@ impl<D: DataSource> Presenter<D> {
         let mut covers = BTreeMap::new();
         if let Some(s) = &next {
             let root = kernel.node(s.root).ok_or("split list removed")?;
-            // The cover takes the route's content in from its right edge to the
-            // column's, so authored padding and border stay inside the column.
-            // The edge is where an auto width puts it in the containing block,
-            // not the route's frame: a cover wider than the box widens it. A
-            // width that does not end there is refused below.
-            let env = kernel.env_of(root.id);
-            let (env, style) = (&env, root.style);
-            let edge = if root.layout_position().is_out_of_flow() {
-                s.rect.2
-                    - style.right.at_basis(env, s.rect.2)
-                    - style.margin_right.at_basis(env, s.rect.2)
-            } else {
-                let parent = kernel.node(s.within).map(|n| n.key);
-                let (pl, _, pr, _) =
-                    (parent.and_then(|key| kernel.layout_padding(key))).unwrap_or_default();
-                let basis = (s.rect.2 - pl - pr).max(0.);
-                pl + basis - style.margin_right.at_basis(env, basis)
-            };
-            let right = (edge - s.list_width).max(0.);
-            covers.insert(root.key, (s.root, HostCover::Edges([0., right, 0., 0.])));
+            // A list in its column's block takes no cover to narrow it
+            if !s.list_block {
+                // The cover takes the route's content in from its right edge to the
+                // column's, so authored padding and border stay inside the column.
+                // The edge is where an auto width puts it in the containing block,
+                // not the route's frame: a cover wider than the box widens it. A
+                // width that does not end there is refused below.
+                let env = kernel.env_of(root.id);
+                let (env, style) = (&env, root.style);
+                let edge = if root.layout_position().is_out_of_flow() {
+                    s.rect.2
+                        - style.right.at_basis(env, s.rect.2)
+                        - style.margin_right.at_basis(env, s.rect.2)
+                } else {
+                    let parent = kernel.node(s.within).map(|n| n.key);
+                    let (pl, _, pr, _) =
+                        (parent.and_then(|key| kernel.layout_padding(key))).unwrap_or_default();
+                    let basis = (s.rect.2 - pl - pr).max(0.);
+                    pl + basis - style.margin_right.at_basis(env, basis)
+                };
+                let right = (edge - s.list_width).max(0.);
+                covers.insert(root.key, (s.root, HostCover::Edges([0., right, 0., 0.])));
+            }
             if let Some(base) = s.base {
                 let mut at = Some(s.root);
                 let name = loop {
@@ -712,6 +738,31 @@ impl<D: DataSource> Presenter<D> {
                     changed = true;
                 }
             }
+            // The list in its column, beside the detail as UIKit's primary column shows it: live, or not live under a
+            // presentation, or not shown under one that hides the page
+            if s.list_block {
+                let shown = match (s.hidden, s.inert) {
+                    (true, _) => BlockShown::Hidden,
+                    (false, true) => BlockShown::Under,
+                    (false, false) => BlockShown::Beside,
+                };
+                let list = s.list();
+                let block = HostBlock {
+                    tactic: Default::default(),
+                    width: BlockAxis::Is(list.2),
+                    height: BlockAxis::Is(list.3),
+                };
+                let kernel = self.host.runner_mut().kernel_mut();
+                if kernel.host_block(s.root) != Some(block) {
+                    (kernel.set_host_block(s.root, Some(block)))
+                        .map_err(|e| format!("split block: {e:?}"))?;
+                    changed = true;
+                }
+                changed |= kernel
+                    .set_block_space(s.root, BlockSpace::Own)
+                    .unwrap_or(false);
+                changed |= kernel.set_host_block_shown(s.root, shown);
+            }
         }
         self.host.navigation.split.active = next.clone();
         self.brush.split_changed(next.clone());
@@ -730,13 +781,28 @@ impl<D: DataSource> Presenter<D> {
         if let Some(s) = next {
             let kernel = self.host.kernel();
             let root = kernel.node(s.root).ok_or("split list removed")?;
-            // Validate the column boundary even when a wider cutout also covers its end.
-            let cover = match self.host.navigation.split.covers.get(&root.key) {
-                Some((_, HostCover::Edges([_, right, _, _]))) => *right,
-                _ => 0.,
+            let (content, fits) = match s.list_block {
+                // In its column's block the list's margin box lies inside the column
+                true => {
+                    let env = kernel.env_of(root.id);
+                    let style = root.style;
+                    let start = root.frame.x - style.margin_left.at_basis(&env, s.list_width);
+                    let end = root.frame.x
+                        + root.frame.width
+                        + style.margin_right.at_basis(&env, s.list_width);
+                    (end, start > -0.5 && end < s.list_width + 0.5)
+                }
+                // Validate the column boundary even when a wider cutout also covers its end.
+                false => {
+                    let cover = match self.host.navigation.split.covers.get(&root.key) {
+                        Some((_, HostCover::Edges([_, right, _, _]))) => *right,
+                        _ => 0.,
+                    };
+                    let content = root.frame.x + root.frame.width - cover - s.rect.0;
+                    (content, (content - s.list_width).abs() <= 0.5)
+                }
             };
-            let content = root.frame.x + root.frame.width - cover - s.rect.0;
-            if (content - s.list_width).abs() > 0.5 {
+            if !fits {
                 // Kept against the root's style as the trial's layout left it, and the viewport read before it
                 let (key, style) = (root.key, root.style.clone());
                 let refused = &mut self.host.navigation.split.refused;
@@ -825,7 +891,7 @@ impl<D: DataSource> Presenter<D> {
     pub(super) fn pane_root(&self, mut id: ViewId) -> Option<ViewId> {
         let split = self.host.navigation.split.active.as_ref()?;
         loop {
-            if split.block(id) {
+            if split.column(id).is_some() {
                 return Some(id);
             }
             if self.host.kernel().host_block(id).is_some() {
@@ -837,10 +903,10 @@ impl<D: DataSource> Presenter<D> {
 
     pub(super) fn pane_frame(&self, id: ViewId) -> Option<exact_kernel::Frame> {
         let mut frame = self.host.kernel().node(id)?.frame;
-        if self.pane_root(id).is_some() {
-            let pane = self.host.navigation.split.active.as_ref()?.pane();
-            frame.x += pane.0;
-            frame.y += pane.1;
+        if let Some(root) = self.pane_root(id) {
+            let column = self.host.navigation.split.active.as_ref()?.column(root)?;
+            frame.x += column.0;
+            frame.y += column.1;
         }
         Some(frame)
     }
@@ -852,7 +918,7 @@ impl<D: DataSource> Presenter<D> {
             .split
             .active
             .as_ref()
-            .filter(|s| s.block(id))
+            .filter(|s| s.column(id).is_some())
         {
             return Some(s.within);
         }

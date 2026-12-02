@@ -55,17 +55,23 @@ impl<D: DataSource> Presenter<D> {
                 let shown = sheet
                     .and_then(|at| kernel.node(stack[at]))
                     .and_then(|m| self.sheet_origin(m.key));
-                let (x, y) = match (shown, split.filter(|s| s.block(*route))) {
+                let column = split.and_then(|s| s.column(*route));
+                let (x, y) = match (shown, column) {
                     (Some(at), _) => at,
-                    // A detail's frame is local to its pane; other frames are in the page, which scrolls
-                    (None, Some(s)) => (
-                        s.pane().0 + node.frame.x - self.page.0,
-                        s.pane().1 + node.frame.y - self.page.1,
+                    // A split route's frame is local to its column; other frames are in the page, which scrolls
+                    (None, Some(c)) => (
+                        c.0 + node.frame.x - self.page.0,
+                        c.1 + node.frame.y - self.page.1,
                     ),
                     (None, None) => (node.frame.x - self.page.0, node.frame.y - self.page.1),
                 };
-                let band = (bars.bands.get(route).copied())
+                let mut band = (bars.bands.get(route).copied())
                     .unwrap_or([env.top, env.right, env.bottom, env.left]);
+                // A split route meets the window's unsafe sides only where its column does
+                if let Some(c) = column {
+                    band[3] = (env.left - c.0.max(0.0)).max(0.0);
+                    band[1] = (env.right - (self.viewport.0 - c.0 - c.2)).max(0.0);
+                }
                 let bar_route = bars.routes.iter().find(|r| r.route == *route);
                 let barred = bar_route.is_some();
                 let subtitled = bar_route.is_some_and(|r| r.subtitle.is_some());
@@ -111,7 +117,9 @@ impl<D: DataSource> Presenter<D> {
                     })
                     .collect();
                 for (index, route) in stack.iter().enumerate() {
-                    if sheet_of(&kinds, index).is_some() || split.is_some_and(|s| s.block(*route)) {
+                    if sheet_of(&kinds, index).is_some()
+                        || split.is_some_and(|s| s.column(*route).is_some())
+                    {
                         continue;
                     }
                     let parent = kernel
