@@ -895,7 +895,34 @@ internal class Scrolling(private val view: ExactView) {
     }
 
     /** exact2's statement with a stream ([Native.scrollers]). */
-    fun told(w: IntArray) {
+    /** A statement read while the stream of the picture it describes waits to be prepared (`ExactView.take`): its
+     * logical fields, which the next sample moves from, now, and its picture's with that stream ([shown]). */
+    private var ahead: IntArray? = null
+    /** Touch questions asked while a stream waits: the picture that stream shows answers them ([shown]). */
+    private val unasked = ArrayList<() -> Unit>()
+
+    /** [told], while the stream of the picture [w] describes waits to be prepared: its logical fields now. */
+    fun toldAhead(w: IntArray) {
+        told(w, picture = false)
+        ahead = w
+    }
+
+    /** [ask] now, or once the stream that [waits] is shown, whose picture answers it. */
+    fun whenShown(waits: Boolean, ask: () -> Unit) {
+        if (waits) unasked.add(ask) else ask()
+    }
+
+    /** The stream a statement or a question waited for is shown: the latest statement whole, [later] or the one read
+     * ahead, then the questions. */
+    fun shown(later: IntArray?) {
+        (later ?: ahead)?.let { told(it) }
+        ahead = null
+        val asks = unasked.toList()
+        unasked.clear()
+        asks.forEach { it() }
+    }
+
+    fun told(w: IntArray, picture: Boolean = true) {
         scale = f(w[0])
         var i = 1
         val stated = HashSet<Int>()
@@ -906,13 +933,13 @@ internal class Scrolling(private val view: ExactView) {
             stated.add(s.id)
             s.flags = w[i + 1]
             s.pointsX = f(w[i + 3]); s.pointsY = f(w[i + 4])
-            s.drawnX = f(w[i + 5]); s.drawnY = f(w[i + 6])
+            if (picture) { s.drawnX = f(w[i + 5]); s.drawnY = f(w[i + 6]) }
             s.maxPointsX = f(w[i + 7]); s.maxPointsY = f(w[i + 8])
             s.minPointsX = f(w[i + 9]); s.minPointsY = f(w[i + 10])
             // A claimed scroller's record: its content painted past its offset, and its reached port, as the claim
             // moves them, which a touch's answer told only as it began
-            s.claimX = if (claimed) f(w[i + 11]) else 0f; s.claimY = if (claimed) f(w[i + 12]) else 0f
-            if (claimed) s.port.set(f(w[i + 13]), f(w[i + 14]), f(w[i + 13]) + f(w[i + 15]), f(w[i + 14]) + f(w[i + 16]))
+            if (picture) { s.claimX = if (claimed) f(w[i + 11]) else 0f; s.claimY = if (claimed) f(w[i + 12]) else 0f }
+            if (picture && claimed) s.port.set(f(w[i + 13]), f(w[i + 14]), f(w[i + 13]) + f(w[i + 15]), f(w[i + 14]) + f(w[i + 16]))
             s.nowX = s.pointsX * scale; s.nowY = s.pointsY * scale
             s.minX = s.minPointsX * scale; s.minY = s.minPointsY * scale
             s.maxX = s.maxPointsX * scale; s.maxY = s.maxPointsY * scale
@@ -928,7 +955,7 @@ internal class Scrolling(private val view: ExactView) {
             s.told = true
             // A claim's record refits the indicators it shows, with the whole statement applied (its port, its range, its
             // offset and the travel it confirmed or dropped), their fade as it was
-            if (claimed) reframe(s)
+            if (picture && claimed) reframe(s)
             // A refresh this reader's pull began ends when the app's `refreshing` that followed it does.
             s.pull?.takeIf { it.spinning && !it.leaving }?.let { if (s.refreshing) s.seen = true else if (s.seen) unpull(s) }
             i += STATEMENT_WORDS + if (claimed) CLAIM_WORDS else 0
