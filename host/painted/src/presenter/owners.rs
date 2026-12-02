@@ -115,18 +115,21 @@ impl<D: DataSource> Presenter<D> {
         };
         let page = self.page_origin();
         let (ox, oy) = (page.0 + x, page.1 + y);
-        let barred_band = bars.bands.get(&route).copied();
-        let mut band = barred_band.unwrap_or([env.top, env.right, env.bottom, env.left]);
-        // A split's block meets the window's unsafe sides only where its column does, and one with no bars of its own
-        // the window's top and bottom too, as a pane below a navigator's margin misses a top cutout
+        let mut band =
+            (bars.bands.get(&route).copied()).unwrap_or([env.top, env.right, env.bottom, env.left]);
+        // A split's block takes the window's unsafe strips only as far as its allocation, where the window shows it,
+        // reaches into them, and its own bars' room besides
         if column.is_some() {
-            let window = (self.viewport.0, self.viewport.1);
-            band[3] = (env.left - ox.max(0.0)).max(0.0);
-            band[1] = (env.right - (window.0 - ox - w)).max(0.0);
-            if barred_band.is_none() {
-                band[0] = (env.top - oy.max(0.0)).max(0.0);
-                band[2] = (env.bottom - (window.1 - oy - h)).max(0.0);
-            }
+            let window = self.window().map_or(self.viewport, |w| w.size);
+            let strip = |inset: f32, distance: f32| (inset - distance.max(0.0)).max(0.0);
+            let system = [
+                strip(env.top, oy),
+                strip(env.right, window.0 - ox - w),
+                strip(env.bottom, window.1 - oy - h),
+                strip(env.left, ox),
+            ];
+            let chrome = bars.chrome.get(&route).copied().unwrap_or_default();
+            band = std::array::from_fn(|e| chrome[e].max(system[e]));
         }
         let bar_route = bars.routes.iter().find(|r| r.route == route);
         let barred = bar_route.is_some();
@@ -242,6 +245,14 @@ impl<D: DataSource> Presenter<D> {
         };
         if !self.host.kernel().owner_layout() || !moved(self) {
             return false;
+        }
+        // A scroll that moves what the split's list was weighed with, as its column's band, weighs it again
+        let weighed = self.host.navigation.split.weighed();
+        if weighed.is_some_and(|(s, u)| {
+            (self.route_update(s.root, Some(&s), None))
+                .is_none_or(|now| !super::split::lays_out_alike(&now, &u))
+        }) {
+            self.sync_split();
         }
         let updates = self.owner_updates();
         let owed = self.apply_owner_updates(updates);

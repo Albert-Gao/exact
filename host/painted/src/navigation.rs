@@ -248,6 +248,8 @@ pub struct Projection {
     /// top right bottom left, barred or not: the room its local insets
     /// carry, or the window's insets where it has no bar.
     pub(crate) bands: BTreeMap<ViewId, [f32; 4]>,
+    /// Each stacked route's room its own bars take, top right bottom left, without the window's insets.
+    pub(crate) chrome: BTreeMap<ViewId, [f32; 4]>,
 }
 
 impl Navigation {

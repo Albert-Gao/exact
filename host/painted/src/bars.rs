@@ -199,7 +199,8 @@ impl<D: DataSource> Host<D> {
             wanted.extend(placed.into_iter().map(|id| (id, HostCover::Whole)));
         }
         let (mut routes, mut tabs, mut stacks) = (Vec::new(), None, Vec::new());
-        let (mut locals, mut bands) = (BTreeMap::new(), BTreeMap::new());
+        let (mut locals, mut bands, mut chrome) =
+            (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         if let (Some(root), Some((above, below, foot))) = (root, room) {
             let back = kernel
                 .node(root)
@@ -343,6 +344,7 @@ impl<D: DataSource> Host<D> {
                     // move the route straight back under the cutout.
                     let band = [top.max(env.top), env.right, below.max(env.bottom), env.left];
                     bands.insert(*route, band);
+                    chrome.insert(*route, [top, 0.0, below, 0.0]);
                     if top > 0.0 || below > 0.0 {
                         locals.insert(*route, band);
                     }
@@ -373,7 +375,7 @@ impl<D: DataSource> Host<D> {
         }
         let bars = &mut self.navigation.bars;
         (bars.root, bars.routes, bars.tabs, bars.stacks) = (root, routes, tabs, stacks);
-        bars.bands = bands;
+        (bars.bands, bars.chrome) = (bands, chrome);
         let held_locals = std::mem::replace(&mut bars.locals, locals);
         let before = std::mem::replace(&mut bars.covers, wanted);
         self.navigation.lifted = (self.navigation.bars.covers.iter())

@@ -713,8 +713,9 @@ fn under_the_owner_layout_a_list_is_weighed_with_the_covers_its_split_gives() {
     assert_eq!(cover(&p, id(&p, "chevron")), Some(HostCover::Whole));
 }
 
-/// A list refused for a column is weighed for it once while what it was
-/// weighed with stands, and a kept split's list is read from its own layout.
+/// A list refused for a column is weighed for it again only once something
+/// a weighing reads has moved, and a kept split's list is read from its own
+/// layout.
 #[test]
 fn under_the_owner_layout_a_list_is_weighed_once_for_each_column() {
     let source = APP
@@ -730,13 +731,21 @@ fn under_the_owner_layout_a_list_is_weighed_once_for_each_column() {
         );
     let mut p = owners(boot_source(1200., &source));
     let weighed = |p: &Presenter<()>| p.host.navigation.split.weighings;
+    p.sync_split();
     let first = weighed(&p);
     assert!(state(&mut p).is_null() && first > 0, "refused for 320");
+    p.sync_split();
+    p.sync_split();
+    assert_eq!(
+        weighed(&p),
+        first,
+        "not again while nothing it read has moved"
+    );
     act(&mut p, "narrower", vec![]);
-    assert_eq!(weighed(&p), first + 1, "weighed for 250");
-    act(&mut p, "default", vec![]);
-    act(&mut p, "narrower", vec![]);
-    assert_eq!(weighed(&p), first + 1, "and for neither again");
+    let narrower = weighed(&p);
+    assert!(narrower > first, "weighed for 250");
+    p.sync_split();
+    assert_eq!(weighed(&p), narrower, "and once");
     // Kept, it is read from its own layout
     let mut p = owners(boot(1200., ""));
     assert!(!state(&mut p).is_null());
@@ -759,6 +768,10 @@ fn under_the_owner_layout_a_placeholder_below_its_navigators_margin_takes_no_top
         .replace(
             r#"width="100%" height="100%""#,
             r#"width="100%" height=720"#,
+        )
+        .replace(
+            "column navigationKey=",
+            r#"column navigationBar="none" navigationKey="#,
         );
     let mut p = owners(boot_source(1200., &source));
     p.serve_windows(Box::new(SplitSurface));
@@ -774,6 +787,11 @@ fn under_the_owner_layout_a_placeholder_below_its_navigators_margin_takes_no_top
     assert_eq!(split(&p).pane().1, 80., "the pane lies below the cutout");
     let empty = p.box_of(id(&p, "empty")).unwrap().rect;
     assert_eq!(empty.1, 80., "{empty:?}");
+    // Nor do its routes, which have no bars: the list, and a detail pushed
+    let top = |p: &Presenter<()>, route: &str| p.host.kernel().node(id(p, route)).unwrap().frame.y;
+    assert_eq!(top(&p, "route-home"), 0.);
+    tap(&mut p, "a");
+    assert_eq!(top(&p, "route-item"), 0.);
 }
 
 /// A list refused when it held no block keeps none: it was weighed in a copy
@@ -805,4 +823,70 @@ fn under_the_owner_layout_a_split_follows_a_covered_chevron_a_commit_removes() {
     act(&mut p, "drop", vec![]);
     assert!(!state(&mut p).is_null());
     assert!(split(&p).chevrons.is_empty(), "the split without it");
+}
+
+/// A list refused while its row ended in a plain symbol is weighed again
+/// once the symbol becomes a chevron its split covers, and fits.
+#[test]
+fn under_the_owner_layout_a_refusal_goes_once_its_list_could_fit() {
+    let source = rooted(r#"width="max-content" height=800"#)
+        .replace(
+            r#"link href=path("item", "linked") height=48 testId="linked""#,
+            r#"link href=path("item", "linked") height=48 display="flex" flex-direction="row" testId="linked""#,
+        )
+        .replace("                text \"Linked\"", "                box width=280 height=20 flex-shrink=0")
+        .replace(r#"image "symbol:forward-chevron""#, r#"image (chevron ? "symbol:forward-chevron" : "symbol:star")"#)
+        .replace(
+            "  state value",
+            "  state chevron = false\n  action shape\n    chevron = true\n  state value",
+        );
+    let mut p = owners(boot_source(500., &source));
+    assert_eq!(p.resize(1200., 800.), None);
+    assert!(
+        state(&mut p).is_null(),
+        "a plain symbol takes room: refused"
+    );
+    act(&mut p, "shape", vec![]);
+    assert!(!state(&mut p).is_null(), "a chevron takes none: it fits");
+}
+
+/// In a page fitted inside the window's safe area, a split's blocks take no
+/// band from the cutouts it is fitted away from, on their edges or the others.
+#[test]
+fn under_the_owner_layout_a_fitted_pages_split_takes_no_band_from_its_cutouts() {
+    let mut p = owners(boot(1200., ""));
+    p.serve_windows(Box::new(SplitSurface));
+    assert_eq!(p.serve_bars(Box::new(SplitSurface)), None);
+    let window = Window {
+        size: (1200., 800.),
+        cutout: [52., 0., 0., 52.],
+        ..Default::default()
+    };
+    assert_eq!(p.set_window(window), None);
+    p.frame();
+    assert!(!state(&mut p).is_null());
+    let pane = split(&p).pane();
+    let empty = p.box_of(id(&p, "empty")).unwrap().rect;
+    assert_eq!((empty.2, empty.3), (pane.2, pane.3), "{empty:?} {pane:?}");
+}
+
+/// A list that fits its column only by the band of a cutout its column meets
+/// is weighed again when its holder's scroll moves the column out of the
+/// cutout, and refused.
+#[test]
+fn under_the_owner_layout_a_scroll_that_moves_a_list_out_of_its_cutout_weighs_it_again() {
+    let source = rooted(r#"width="100%" height=800 padding=16 box-sizing="content-box""#).replace(
+        "main viewport-fit=",
+        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+    ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
+    let mut p = owners(boot_source(500., &source));
+    cut(&mut p, 1200., 0., 930.);
+    assert!(
+        !state(&mut p).is_null(),
+        "the column's 50-point band lets it fit"
+    );
+    let holder = id(&p, "holder");
+    p.wheel(holder, 100., 0.).unwrap();
+    assert_eq!(p.scroll_of(holder).0, 100.);
+    assert!(state(&mut p).is_null(), "out of the cutout it does not");
 }

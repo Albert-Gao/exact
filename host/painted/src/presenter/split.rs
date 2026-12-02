@@ -97,9 +97,18 @@ struct Refusal {
     style: exact_kernel::StyleProps,
     allocation: Rect4,
     basis: Basis,
-    /// Each column, with the owner update the list was weighed with there under the owner layout, whose band, keyboard,
-    /// segments and configuration its readers can read
-    columns: Vec<(f32, Option<exact_kernel::OwnerUpdate>)>,
+    /// Each column, with what the list was weighed with there under the owner layout
+    columns: Vec<(f32, Option<Weighing>)>,
+}
+
+/// What the list was weighed with in a column (LLP 1123 D9): the owner update, whose band, keyboard, segments and
+/// configuration its readers can read, the covers, and the kernel's stamp, which moves with any change a weighing could
+/// read (`Kernel::layout_stamp`).
+#[derive(PartialEq)]
+struct Weighing {
+    update: exact_kernel::OwnerUpdate,
+    covers: Covers,
+    stamp: (u64, u64, u64),
 }
 
 /// What a trial's fit depends on besides the root's style and its allocation, which the split's own layout cannot
@@ -113,6 +122,18 @@ pub(super) struct Basis {
 
 /// The covers a split gives, by node.
 type Covers = BTreeMap<NodeKey, (ViewId, HostCover)>;
+
+/// Whether `a` and `b` lay a box out alike: all of them but what only the geometry facts read, the window map, the
+/// reserved regions and the chrome (LLP 1123 D6).
+pub(super) fn lays_out_alike(a: &exact_kernel::OwnerUpdate, b: &exact_kernel::OwnerUpdate) -> bool {
+    let laid = |u: &exact_kernel::OwnerUpdate| exact_kernel::OwnerUpdate {
+        window_map: None,
+        regions: None,
+        chrome: None,
+        ..u.clone()
+    };
+    laid(a) == laid(b)
+}
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -190,6 +211,11 @@ impl Tab {
     }
 }
 impl State {
+    /// The split last kept and the update its list was weighed with, while they stand.
+    pub(super) fn weighed(&self) -> Option<(Split, exact_kernel::OwnerUpdate)> {
+        (self.weighed.as_ref()).map(|(s, u, _)| (s.clone(), u.clone()))
+    }
+
     fn retained_list<D: DataSource>(&self, runner: &Runner<D>, root: ViewId) -> Option<ViewId> {
         let kernel = runner.kernel();
         let retained = self.retained.get(&kernel.node(root)?.key)?.as_ref()?;
@@ -646,12 +672,18 @@ impl<D: DataSource> Presenter<D> {
         }
         if let Some(s) = next.as_ref().filter(|s| s.list_block) {
             let update = (self.route_update(s.root, Some(s), None)).ok_or("split list removed")?;
-            if self.refused(s, basis, &update) {
+            if self.refused(s, basis, &update, &covers) {
                 return self.apply_split_to(None, None);
             }
             let (content, fits) = self.weigh_list(s, &update, &covers)?;
             if !fits {
-                self.refuse_split(s, basis, Some(update), content);
+                let stamp = self.host.kernel().layout_stamp();
+                let weighing = Weighing {
+                    update,
+                    covers,
+                    stamp,
+                };
+                self.refuse_split(s, basis, Some(weighing), content);
                 return self.apply_split_to(None, None);
             }
             self.host.navigation.split.weighed = Some((s.clone(), update, covers.clone()));
@@ -862,17 +894,29 @@ impl<D: DataSource> Presenter<D> {
     }
 
     /// Whether the list of `s` was refused for its column while what it was weighed with stands: its style, its
-    /// allocation, the viewport and sides `basis` gives and the owner update `update` it would have.
-    fn refused(&self, s: &Split, basis: Option<Basis>, update: &exact_kernel::OwnerUpdate) -> bool {
-        let Some(root) = self.host.kernel().node(s.root) else {
+    /// allocation, the viewport and sides `basis` gives, the owner update `update` and the covers `covers` it would have,
+    /// and the kernel's stamp, which any change a weighing could read moves.
+    fn refused(
+        &self,
+        s: &Split,
+        basis: Option<Basis>,
+        update: &exact_kernel::OwnerUpdate,
+        covers: &Covers,
+    ) -> bool {
+        let kernel = self.host.kernel();
+        let Some(root) = kernel.node(s.root) else {
             return false;
+        };
+        let stamp = kernel.layout_stamp();
+        let same = |w: &Weighing| {
+            lays_out_alike(&w.update, update) && w.covers == *covers && w.stamp == stamp
         };
         (self.host.navigation.split.refused.get(&root.key)).is_some_and(|r| {
             r.style == *root.style
                 && r.allocation == s.rect
                 && Some(r.basis) == basis
                 && (r.columns.iter())
-                    .any(|(width, u)| *width == s.list_width && u.as_ref() == Some(update))
+                    .any(|(width, w)| *width == s.list_width && w.as_ref().is_some_and(same))
         })
     }
 
@@ -890,7 +934,7 @@ impl<D: DataSource> Presenter<D> {
         let list_width = s.list_width;
         let fits = |start: f32, end: f32| (end, start > -0.5 && end < list_width + 0.5);
         let kept = self.host.navigation.split.weighed.as_ref();
-        if kept.is_some_and(|(k, u, c)| k == s && u == update && c == covers) {
+        if kept.is_some_and(|(k, u, c)| k == s && lays_out_alike(u, update) && c == covers) {
             let kernel = self.host.kernel();
             let root = kernel.node(s.root).ok_or("split list removed")?;
             let [_, right, _, left] = kernel.resolved_margins(root.key).unwrap_or_default();
@@ -935,12 +979,12 @@ impl<D: DataSource> Presenter<D> {
     }
 
     /// Refuse `s`, whose list's content ends at `content` in its column: kept against the list root's style, the
-    /// viewport read before the trial and, under the owner layout, the update it was weighed with, and said once.
+    /// viewport read before the trial and, under the owner layout, what it was weighed with, and said once.
     fn refuse_split(
         &mut self,
         s: &Split,
         basis: Option<Basis>,
-        update: Option<exact_kernel::OwnerUpdate>,
+        weighing: Option<Weighing>,
         content: f32,
     ) {
         let Some(root) = self.host.kernel().node(s.root) else {
@@ -952,10 +996,10 @@ impl<D: DataSource> Presenter<D> {
             match refused.get_mut(&key) {
                 Some(r) if r.style == style && r.allocation == s.rect && r.basis == basis => {
                     r.columns.retain(|(width, _)| *width != s.list_width);
-                    r.columns.push((s.list_width, update));
+                    r.columns.push((s.list_width, weighing));
                 }
                 _ => {
-                    let columns = vec![(s.list_width, update)];
+                    let columns = vec![(s.list_width, weighing)];
                     let allocation = s.rect;
                     refused.insert(
                         key,

@@ -646,6 +646,32 @@ fn an_owner_weighed_in_another_allocation_takes_its_update_there_and_keeps_its_o
 }
 
 #[test]
+fn an_owner_weighed_from_no_block_reads_its_own_band_not_its_holders() {
+    // 3, at 0 in 2, is 300 points wide plus its left observation, which 2's 40-point band gives
+    // it: 340. Weighed in a block of its own with a band of 0 it is 300, its reading of 2's band
+    // gone with 2 as its holder
+    let width = Node::Sum(vec![px(300.0), observed(Edge::Left, None)]);
+    let mut ops = create(3..=3);
+    ops.push(style(
+        3,
+        vec![(StyleId::Width, width)],
+        &[(StyleId::Height, "10")],
+    ));
+    ops.extend([children(1, &[2]), children(2, &[3])]);
+    let mut k = owner(390.0, 844.0, ops);
+    let band = |left: f32| OwnerUpdate {
+        band: Some([0.0, 0.0, 0.0, left]),
+        ..OwnerUpdate::default()
+    };
+    k.update_owner(2, band(40.0)).unwrap();
+    lay_out(&mut k);
+    assert_eq!(frame(&k, 3).2, 340.0);
+    let candidate = block(BlockAxis::Is(320.0), BlockAxis::AtMost(844.0));
+    let weighed = k.measure_owner(3, candidate, band(0.0), &[]).unwrap();
+    assert_eq!(weighed.border.0, 300.0);
+}
+
+#[test]
 fn a_reserved_region_of_negative_size_refuses_the_update() {
     let mut k = owner(390.0, 844.0, create(3..=3));
     lay_out(&mut k);
