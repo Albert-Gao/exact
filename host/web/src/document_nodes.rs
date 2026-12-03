@@ -17,16 +17,21 @@ pub struct NodeMarks {
 }
 
 /// A plan as a short text: the hash, by the document digest's function, of
-/// its encoding without the answers a bake compiled into its resource rows
-/// (`Plan::without_compiled_values`). A node table gives each node, by its
-/// index, the class and marks the compiler made from that plan's rows, so
-/// it is another plan's when this differs: an edit that changes only a
-/// style can number the classes anew. A bake's answers are left out
-/// because the compiler makes no class or mark from them
+/// its encoding without what a bake writes into its resource rows: the
+/// answers it compiled (`Plan::without_compiled_values`) and the mark of a
+/// row whose source read the store (`reader`). A node table gives each
+/// node, by its index, the class and marks the compiler made from that
+/// plan's rows, so it is another plan's when this differs: an edit that
+/// changes only a style can number the classes anew. What a bake writes is
+/// left out because the compiler makes no class or mark from it
 /// (`host/web-js/src/node_table.rs` tests it), so a site built from the
 /// plan before its bake renders the baked plan, and the reverse.
 pub fn plan_digest(plan: &Plan) -> String {
-    super::super::digest(&plan.without_compiled_values().encode(), "", "", "")
+    let mut plan = plan.without_compiled_values();
+    for row in &mut plan.resources {
+        row.reader = false;
+    }
+    super::super::digest(&plan.encode(), "", "", "")
 }
 
 impl NodeTables {
@@ -74,7 +79,8 @@ impl NodeTables {
     /// Adds to `attrs`, the attributes of the element written for plan
     /// node `site`, the class and marks the runtime gives that element
     /// and the document did not write. An authored `class` stays the
-    /// element's only one, as the runtime leaves it.
+    /// element's only one, as the runtime leaves it, and a link's
+    /// `data-view` is the document's to write, after these.
     pub fn mark(&self, site: u32, attrs: &mut Vec<(String, Option<String>)>) {
         let has =
             |attrs: &[(String, Option<String>)], name: &str| attrs.iter().any(|(n, _)| n == name);
@@ -89,7 +95,7 @@ impl NodeTables {
             attrs.push(("class".into(), Some(format!("c{}", marks.class))));
         }
         for (name, value) in &marks.attrs {
-            if !has(attrs, name) {
+            if name != "data-view" && !has(attrs, name) {
                 attrs.push((name.clone(), Some(value.clone())));
             }
         }
@@ -103,10 +109,11 @@ mod tests {
     #[test]
     fn a_table_parses_and_marks_what_the_document_left_out() {
         let table = NodeTables::parse(
-            br#"{"plan":"00","sites":true,"media":{"4":2},"nodes":{"4":{"class":7,"attrs":[["data-exact-f","2050"],["data-testid","built"]]}}}"#,
+            br#"{"plan":"00","sites":true,"media":{"4":2},"nodes":{"4":{"class":7,"attrs":[["data-exact-f","2050"],["data-testid","built"],["data-view",""]]}}}"#,
         )
         .unwrap();
         assert_eq!(table.media.get(&4), Some(&2));
+        // The table's `data-view` is a link's own, which the document writes once with the view's id.
         let mut attrs = vec![("data-testid".into(), Some("live".into()))];
         table.mark(4, &mut attrs);
         let text = |attrs: &[(String, Option<String>)]| {
