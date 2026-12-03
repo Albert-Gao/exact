@@ -1284,10 +1284,12 @@ a create may start the model's download: from a tool, a model's tool call (so
 from a handler), a wake or the background it fails `NotAllowedError`. Those
 callers may append to and clone a session the app made, and prompt it where
 the platform generates for them (Android generates only in the foreground). On
-the web a session's browser session is built again after a clone, an aborted
-or failed reply, a failed append or an eviction, and only the app's own
-foreground `prompt`, `promptStreaming` or `prewarmLanguageModel` builds it;
-another caller's prompt that would have to fails `NotAllowedError`.
+the web a session's browser session is built again after an aborted or failed
+reply, a failed append or an eviction, and only the app's own foreground
+`prompt`, `promptStreaming` or `prewarmLanguageModel` builds it; another
+caller's prompt that would have to fails `NotAllowedError`. A clone takes the
+browser's own clone of a live session where the browser makes one, so any
+caller may prompt it at once; any other clone waits for the app's call too.
 
 Choose the mechanism from its lifetime:
 
@@ -3371,10 +3373,13 @@ and the box's buttons and readouts. A readout (`role="status"`) is the only item
 as written. An unsupported element outside the heading's box fails the build of an
 app that ships iOS (`lower-header-item`). A menu or `dialog` written in the header
 is its opener's, as on the web, not bar buttons.
-On iOS the search field scrolls away with the content while it is empty, as UIKit's
-does; `position="sticky" top=0` on the `input` keeps it in view (React Navigation's
-`hideWhenScrolling={false}`). The route's scroller runs under the bars wherever its
-menus, popovers and `dialog`s are written: they take no place in its flow.
+UIKit places the search field. Where it sets the field under the title (on an iPhone: a
+tab app, and before iOS 26 a single stack too), the field scrolls away with the content
+while it is empty, as UIKit's does; `position="sticky" top=0` on the `input` keeps it in
+view (React Navigation's `hideWhenScrolling={false}`). Where it sets it in a bar (a
+single stack's bottom bar on an iPhone from iOS 26, the navigation bar's row at regular
+width), the search stays. The route's scroller runs under the bars wherever its menus,
+popovers and `dialog`s are written: they take no place in its flow.
 The agent paints the authored header by default, but marks such a node in `tree` and
 `screenshot`, and an `expect` or `tap` on it fails, saying so. A `testId` on a bar
 button, the search field, a segment or a tab is its `accessibilityIdentifier`, which
@@ -4078,8 +4083,9 @@ restart, start another drive on the same `--storage`. See [host commands](contra
   on each gives it a separate capsule of its own; a `row role="group"` keeps some on one.
 - A `popovertarget` button is the item's pull-down menu. Write the menu beside the header;
   one written in it is still its button's menu, never more bar buttons.
-- The header's `input type="search"` hides when scrolling while it is empty, as UIKit's
-  does; `position="sticky" top=0` on it keeps the search field visible.
+- Where UIKit sets the header's `input type="search"` under the title, it hides when
+  scrolling while it is empty, as UIKit's does; `position="sticky" top=0` on it keeps the
+  search field visible. In a bar (a single stack's bottom bar from iOS 26) it stays.
 - The search's close button (iOS's ✕ beside an open search) empties the field, as UIKit's
   does, and the field hears `input` with `""`. It fires `cancel` at the field first, HTML's
   event for a close the person asks for: an action that calls `preventDefault()` there keeps
@@ -6473,10 +6479,12 @@ runtime has loaded, with `agent` true and `now()` the driver's clock.
 
 A press or an edit the reader makes before the runtime loads is kept, and the runtime
 dispatches a copy of it once it has loaded. A listener the module adds in `connect` hears
-the reader's event and then the copy. `replayed()` is true while it hears the copy of an
-event it heard after `connect`, and false for every other event, so a listener that starts
-with `if (replayed()) return;` takes each act once. Two copies are the first the module
-hears of their act, with `replayed()` false: the click that stands for Enter or Space on a
+the reader's event and then the copy. `replayed(event)` is true for the copy of an event
+the module heard after `connect`, while it is dispatched, and false for every other event,
+so a listener that starts with `if (replayed(event)) return;` takes each act once. Without
+the event, `replayed()` says whether such a copy is being dispatched, which is true too for
+an event another listener dispatches as it hears the copy. Two copies are the first the module
+hears of their act, with `replayed(event)` false: the click that stands for Enter or Space on a
 pressable that is not a button, where the module heard a key, and the copy of an act made
 before the module connected. Where the runtime starts before the module has connected,
 the module hears neither that act nor its copy.
