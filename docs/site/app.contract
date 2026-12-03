@@ -63,6 +63,7 @@ routes nav
   recipeAlternateAppIcons "/recipes/alternate-app-icons" render=build activate=idle
   recipeAnnounce "/recipes/announce" render=build activate=idle
   recipeAppJson "/recipes/app-json" render=build activate=idle
+  recipeAuthenticatedImages "/recipes/authenticated-images" render=build activate=idle
   recipeBackgroundTransfers "/recipes/background-transfers" render=build activate=idle
   recipeBackgroundWork "/recipes/background-work" render=build activate=idle
   recipeCameraCalibration "/recipes/camera-calibration" render=build activate=idle
@@ -118,6 +119,7 @@ routes nav
   recipeNumberField "/recipes/number-field" render=build activate=idle
   recipeNumericReadout "/recipes/numeric-readout" render=build activate=idle
   recipeOauth "/recipes/oauth" render=build activate=idle
+  recipeObserve "/recipes/observe" render=build activate=idle
   recipeOverTheAirUpdates "/recipes/over-the-air-updates" render=build activate=idle
   recipePerformance "/recipes/performance" render=build activate=idle
   recipePermissions "/recipes/permissions" render=build activate=idle
