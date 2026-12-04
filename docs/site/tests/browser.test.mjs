@@ -639,7 +639,7 @@ test('the home page copies the instruction to read the repository guide, and the
     });
   });
   await visit(page, '/');
-  await page.getByTestId('agent-pill').getByRole('button').click();
+  await page.getByTestId('agent-pill').click();
   await page.waitForFunction(() => typeof window.copiedText === 'string');
   const guide = await page.evaluate(() => window.copiedText);
   expect(guide).toContain('https://github.com/expo/exact/blob/main/docs/start-here.md');
@@ -651,6 +651,87 @@ test('the home page copies the instruction to read the repository guide, and the
   await page.waitForFunction(previous => window.copiedText !== previous, guide);
   expect(await page.evaluate(() => window.copiedText)).toBe(readSetupPrompt());
 }));
+
+test('the home page agent pill is a single button with distinct hover, pressed and copied states in light and dark', async () => {
+  for (const colorScheme of ['light', 'dark']) await withPage({ colorScheme }, async page => {
+    await page.addInitScript(() => {
+      window.clipboardWrites = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: text => { window.clipboardWrites.push(text); return Promise.resolve(); } },
+      });
+    });
+    await visit(page, '/');
+    const pill = page.getByTestId('agent-pill');
+    const read = () => pill.evaluate(el => {
+      const cs = getComputedStyle(el);
+      return {
+        tag: el.tagName,
+        nestedButtons: el.querySelectorAll('button').length,
+        cursor: cs.cursor,
+        bg: cs.backgroundColor,
+        border: cs.borderColor,
+        color: cs.color,
+        opacity: cs.opacity,
+        scale: cs.scale,
+        pressed: el.hasAttribute('data-pressed'),
+        ariaLabel: el.getAttribute('aria-label'),
+        title: el.getAttribute('title'),
+      };
+    });
+
+    await page.mouse.move(10, 10);
+    const rest = await read();
+    expect([colorScheme, rest.tag, rest.nestedButtons, rest.cursor, rest.opacity, rest.title]).toEqual([
+      colorScheme, 'BUTTON', 0, 'pointer', '1', 'Copy prompt',
+    ]);
+    expect(rest.ariaLabel).toContain('Teach your agent how to use Exact: docs/start-here.md');
+
+    const box = await pill.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5);
+    await page.waitForFunction(base => {
+      const cs = getComputedStyle(document.querySelector('[data-testid="agent-pill"]'));
+      return cs.backgroundColor !== base.bg && cs.borderColor !== base.border && cs.color !== base.color;
+    }, rest);
+    const hover = await read();
+    expect([colorScheme, hover.opacity, hover.pressed]).toEqual([colorScheme, '1', false]);
+
+    await page.mouse.down();
+    await page.waitForFunction(prev => {
+      const el = document.querySelector('[data-testid="agent-pill"]');
+      const cs = getComputedStyle(el);
+      return el.hasAttribute('data-pressed') && cs.backgroundColor !== prev.bg && parseFloat(cs.scale) < 1;
+    }, hover);
+    const pressed = await read();
+    expect([colorScheme, pressed.opacity, pressed.bg !== rest.bg, pressed.bg !== hover.bg]).toEqual([
+      colorScheme, '1', true, true,
+    ]);
+
+    await page.mouse.up();
+    await page.waitForFunction(() => window.clipboardWrites.length === 1);
+    const copied = await read();
+    expect([colorScheme, copied.title, copied.ariaLabel?.endsWith('Copied')]).toEqual([colorScheme, 'Copied', true]);
+
+    await page.mouse.move(10, 10);
+    await pill.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    const focused = await pill.evaluate(el => {
+      const cs = getComputedStyle(el);
+      return document.activeElement === el && el.matches(':focus-visible') && cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
+    });
+    expect([colorScheme, focused]).toEqual([colorScheme, true]);
+
+    await page.keyboard.down('Space');
+    await page.waitForFunction(base => {
+      const el = document.querySelector('[data-testid="agent-pill"]');
+      const cs = getComputedStyle(el);
+      return el.hasAttribute('data-pressed') && cs.backgroundColor !== base.bg && parseFloat(cs.scale) < 1;
+    }, rest);
+    await page.keyboard.up('Space');
+    await page.waitForFunction(() => window.clipboardWrites.length === 2);
+  });
+});
 
 test('without JavaScript the setup prompt links to the home page\'s Markdown, which holds all of it', () => withPage({ javaScriptEnabled: false }, async page => {
   await visit(page, '/', false);
