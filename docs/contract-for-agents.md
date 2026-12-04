@@ -7931,6 +7931,16 @@ shows. `projectId` is the app's EAS project ID, the ID that
 - `dispatchingEnabled`: `false` sends nothing.
 - `dispatchInDebug`: a development build sends nothing unless this is `true`.
 
+Observe groups the data by app version and build number. An iOS or Android
+build reports the `EXACT_VERSION` and `EXACT_BUILD_NUMBER` it was built with
+(`0.1.0` and `1` when they are not set).
+Linux and the web report `app.json`'s `version` and no build number.
+
+Exact keeps the data on the device and sends it a few seconds after each event.
+On iOS and Android it also sends when the app goes to the background. Observe
+drops a record that breaks its rules and still answers 200, so check what
+arrived with `eas observe:metrics-summary` and `eas observe:events`.
+
 Exact sends these metrics:
 
 | Metric | From | To |
@@ -7989,6 +7999,7 @@ and in the Google Play Data safety form.
 
 The hosts differ in these ways:
 
+- Android and Linux send no navigation metrics.
 - Android does not report battery or connectivity data.
 - On Apple platforms, crash capture records fatal signals. On Android and
   Linux, it records Rust panics only.
