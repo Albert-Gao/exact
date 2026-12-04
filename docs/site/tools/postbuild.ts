@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { releaseStatePrefix } from '../../../host/web-js/glue.mjs';
 import { nonPageRules, redirects } from '../constants/redirects.ts';
 import { site } from '../constants/site.ts';
 import { bySection } from './page-lists.ts';
@@ -72,15 +73,21 @@ const FAVICON = [
   '<link rel="apple-touch-icon" href="/assets/favicons/apple-touch-icon.png">',
 ].join('');
 
-// apply stored preferences before first paint; sidebar overrides expire when the runtime has mounted.
-// the keys are persisted state's (host/web-js/persist.js); theme follows `setScheme`. The rail shows from the width
+// The sidebar overrides expire once the runtime mounts. The rail shows from the width
 // at which the app shows the sidebar, `wideFrom` in components/widths.contract. The viewport's scroll padding is the
 // article scroller's in app.contract, which the runtime gives the viewport (host/web-js/document.js `padViewport`), so
 // that a fragment opened before or without JavaScript stops below the top bar too.
 const WIDE = Number(/^fn wideFrom\(\): number = (\d+)$/m.exec(readFileSync(join(SITE, 'components/widths.contract'), 'utf8'))?.[1]);
 if (!WIDE) throw new Error('components/widths.contract has no line `fn wideFrom(): number = <width>`, which the pre-paint sidebar rule reads: restore that form or update tools/postbuild.ts.');
 const BASE = '<base href="/">';
-const PREPAINT = `${BASE}<script>try{let g=k=>JSON.parse(localStorage.getItem("exact.state."+k)),t=g("theme"),e=document.documentElement;if(t=="light"||t=="dark")e.style.colorScheme=t;if(g("sidebar")===false)e.dataset.sidebar="hidden"}catch{}</script><style>html{scroll-padding-top:max(5px,clamp(0px,(${WIDE}px - 100vw)*1000,58px))}[data-sidebar=hidden] #exact-root:not([data-boot-ms]) [data-testid=sidebar-shown]{width:0!important;visibility:hidden}[data-sidebar=hidden] #exact-root:not([data-boot-ms]) [data-testid=sidebar-rail]{width:calc(48px + var(--exact-safe-area-inset-left) - clamp(0px,(${WIDE}px - 100vw)*1000,calc(48px + var(--exact-safe-area-inset-left))))!important;padding-left:calc(var(--exact-safe-area-inset-left) - clamp(0px,(${WIDE}px - 100vw)*1000,var(--exact-safe-area-inset-left)))!important}</style>`;
+const statePrefix = releaseStatePrefix(JSON.parse(readFileSync(join(DIST, '.exact-build.json'), 'utf8')).app.id);
+const preferences = `<script>
+try {
+  if (JSON.parse(localStorage.getItem(${JSON.stringify(statePrefix + 'sidebar')})) === false)
+    document.documentElement.dataset.sidebar = "hidden";
+} catch {}
+</script>`;
+const PREPAINT = `${BASE}${preferences}<style>html{scroll-padding-top:max(5px,clamp(0px,(${WIDE}px - 100vw)*1000,58px))}[data-sidebar=hidden] #exact-root:not([data-boot-ms]) [data-testid=sidebar-shown]{width:0!important;visibility:hidden}[data-sidebar=hidden] #exact-root:not([data-boot-ms]) [data-testid=sidebar-rail]{width:calc(48px + var(--exact-safe-area-inset-left) - clamp(0px,(${WIDE}px - 100vw)*1000,calc(48px + var(--exact-safe-area-inset-left))))!important;padding-left:calc(var(--exact-safe-area-inset-left) - clamp(0px,(${WIDE}px - 100vw)*1000,var(--exact-safe-area-inset-left)))!important}</style>`;
 
 const json = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
 const EXPO = {
@@ -213,6 +220,13 @@ writeFileSync(
   `# Page not found\n\nNo page has this path. The pages are listed in [llms.txt](${ORIGIN}/llms.txt), and the home page is [${site.name}](${ORIGIN}/).\n`
 );
 
+const contentNamed = new Set(Object.values(JSON.parse(readFileSync(join(DIST, 'routes.json'), 'utf8')).files as Record<string, string>));
+const unhashedCachedAssets = readdirSync(DIST, { recursive: true, encoding: 'utf8' })
+  .map(f => f.split('\\').join('/'))
+  .filter(f => /\.(js|css)$/.test(f) && !f.startsWith('assets/') && !contentNamed.has(f));
+if (unhashedCachedAssets.length) throw new Error(`_headers caches every .js and .css file outside /assets/ as immutable, and routes.json does not list ${unhashedCachedAssets.join(', ')} as named by its content`);
+const CACHE_CONTENT_NAMED = '  Cache-Control: public, max-age=31536000, immutable';
+
 writeFileSync(
   join(DIST, '_headers'),
   [
@@ -224,6 +238,12 @@ writeFileSync(
     `  Origin-Trial: ${site.webmcpOriginTrialToken}`,
     '/*.md',
     '  Content-Type: text/markdown; charset=utf-8',
+    '/*.js',
+    CACHE_CONTENT_NAMED,
+    '/*.css',
+    CACHE_CONTENT_NAMED,
+    '/assets/*',
+    '  ! Cache-Control',
     "# A font the browser must revalidate is requested again when the runtime replaces the page's sheet, and the text falls back when that answer is late.",
     '/assets/fonts/*',
     '  Cache-Control: public, max-age=604800',

@@ -20,6 +20,7 @@
 mod alert_parts;
 mod alert_role;
 pub mod anatomy;
+mod anchor_inset;
 mod aspect_fit;
 mod atoms;
 mod box_transform;
@@ -115,8 +116,8 @@ mod warnings;
 mod zoom;
 
 pub use dataset::{data_words, hatch_words};
-pub use error::LowerError;
 pub(crate) use error::{err, err_one};
+pub use error::{DistinctSet, LowerError};
 pub use fields::Profile;
 pub use identity::compiler_identity;
 pub use lint::{lint, lint_unused};
@@ -196,6 +197,9 @@ pub(crate) fn prop_row(id: exact_kernel::PropId, expr: Code, written: bool) -> B
 
 pub(crate) struct Lowerer<'a> {
     pub b: PlanBuilder,
+    window_margin_themes: std::cell::OnceCell<Vec<exact_kernel::style::theme::Table>>,
+    margin_values:
+        &'a std::collections::BTreeMap<contract_syntax::Span, (contract_syntax::Span, Box<str>)>,
     source_places: Option<&'a contract_syntax::Expanded>,
     /// The app's theme, resolved (LLP 1095 D4).
     pub theme: Vec<theme::ThemeEntry>,
@@ -205,6 +209,8 @@ pub(crate) struct Lowerer<'a> {
     pub types: &'a Types,
     sharing: sharing::Sharing,
     pub root: &'a contract_syntax::Component,
+    file: &'a File,
+    whole_literals: std::cell::OnceCell<theme::WholeLiterals<'a>>,
     picture_ids: std::cell::OnceCell<stmts::PictureIds<'a>>,
     pub canvas_targets: std::collections::BTreeSet<String>,
     pub ty_ids: BTreeMap<String, TypesId>,
@@ -223,6 +229,8 @@ pub(crate) struct Lowerer<'a> {
     pub actions: Vec<exact_plan::ActionsId>,
     /// The file's `style` declarations, by name (LLP 1017 P6).
     pub styles: BTreeMap<String, Vec<Attr>>,
+    /// Inset attribute spans whose unexpanded authored value is not a string literal.
+    non_literal_insets: std::collections::BTreeSet<Span>,
     /// Literal decoration rows and the aliases visible to each source file.
     pub decorations: BTreeMap<String, serde_json::Value>,
     pub decoration_scopes: BTreeMap<u32, Vec<(String, String)>>,
@@ -326,7 +334,7 @@ struct FontUse {
     italic: Option<bool>,
 }
 
-/// At most this many refusals from one lowering.
+/// At most this many distinct refusals from one lowering.
 pub const MAX_REFUSALS: usize = 20;
 
 /// Lower a checked file to a plan.
@@ -399,17 +407,17 @@ pub fn lower_all(
     asset_errors.extend(warnings::header_bar::refused(checked, profile));
     let result = match result {
         Ok(built) if asset_errors.is_empty() => Ok(built),
-        Ok(_) => {
-            asset_errors.truncate(MAX_REFUSALS);
-            Err(asset_errors)
-        }
+        Ok(_) => Err(asset_errors),
         Err(errors) => {
             asset_errors.extend(errors);
-            asset_errors.truncate(MAX_REFUSALS);
             Err(asset_errors)
         }
     };
-    result.map_err(theme::shown_errors)
+    result.map_err(|all| {
+        let mut errors = theme::shown_distinct(all, MAX_REFUSALS);
+        values::name_template_holes(checked, &mut errors);
+        errors
+    })
 }
 
 fn lower_with_sites(
@@ -437,6 +445,8 @@ fn lower_with_sites(
     let source_places = (output != SourceOutput::Comparison).then_some(ex);
     let mut l = Lowerer {
         b: nodes::builder(source_places),
+        window_margin_themes: std::cell::OnceCell::new(),
+        margin_values: &checked.file.names.margin_values,
         source_places,
         theme: Vec::new(),
         var_tokens,
@@ -445,6 +455,8 @@ fn lower_with_sites(
         types,
         sharing: sharing::Sharing::new(ex),
         root,
+        file,
+        whole_literals: Default::default(),
         picture_ids: Default::default(),
         canvas_targets: file
             .components
@@ -462,6 +474,7 @@ fn lower_with_sites(
         mutation_names: root_names::first(root.mutations.iter().map(|m| m.name.as_str())),
         actions: Vec::new(),
         styles: BTreeMap::new(),
+        non_literal_insets: anchor_inset::non_literal_insets(checked),
         decorations: BTreeMap::new(),
         decoration_scopes: file.decoration_scopes.clone(),
         atoms: BTreeMap::new(),
@@ -520,21 +533,16 @@ fn lower_with_sites(
             // LLP 1101.003 D9: the plan says which medium it was written for.
             plan.surface = match profile {
                 Profile::Terminal => "terminal",
-                Profile::Web => "gui",
+                // The watch runs the GUI's runner and kernel.
+                Profile::Web | Profile::Watch => "gui",
             }
             .into();
             Ok((plan, l.sites))
         }
         Err(fatal) => {
-            let mut all = std::mem::take(&mut l.errors);
-            for e in fatal {
-                if !all.contains(&e) {
-                    all.push(e);
-                }
-            }
+            let mut all = l.errors;
+            all.extend(fatal);
             handlers::swipe::supersede(&mut all);
-            all.truncate(MAX_REFUSALS);
-            values::name_template_holes(checked, &mut all);
             Err(all)
         }
     }
@@ -555,6 +563,8 @@ fn lower_body(
     } = checked;
     let root = &ex.root;
     let root_types = &types.components[0];
+    let params = params::tokens(file);
+    theme::set_shown(params.clone());
     l.declare_fonts(file, asset_root)?;
     l.declare_sounds(file, asset_root)?;
     // Bound before any style is parsed, the profiles first: an entry may be
@@ -565,6 +575,7 @@ fn lower_body(
         root,
         names_tokens_outside_views(file, root_types),
         asset_root,
+        params,
     );
     // The design server's build: what it reads is known (`retention_only`).
     if theme::retained::stops_at_retention() {
@@ -579,77 +590,13 @@ fn lower_body(
         .extend(disclosure::find_row_disclosures(l, checked));
     l.declare_decorations(file)?;
     l.declare_atoms(file)?;
-    // Styles: rows only, literal only (the parser holds the second), by name.
-    for s in &file.styles {
-        for a in &s.attrs {
-            if let Some((query, row)) = contract_syntax::media::media_of(&a.name) {
-                if !media_rules::is_admitted_style(row, &a.value) {
-                    l.errors.push(LowerError {
-                        id: "lower-media-attr",
-                        message: format!(
-                            "`{row}` cannot be used inside `@media {query}` in `style {}`: `@media` sets CSS style properties only{}",
-                            s.name,
-                            lint::css_hint(row).unwrap_or_default()
-                        ),
-                        span: a.span,
-                    });
-                }
-                continue;
-            }
-            // A state part's row is checked as the row it is; which rows a
-            // state takes is the fold's (`states`, LLP 1121 D8).
-            let name =
-                contract_syntax::state::state_of(&a.name).map_or(a.name.as_str(), |(_, row)| row);
-            // Lowering's own row for `:active`'s opacity (LLP 1121 D8).
-            let name = if name == states::PRESS_OPACITY_TO {
-                ""
-            } else {
-                name
-            };
-            match tags::attr_valued(name, &a.value) {
-                Some(tags::AttrTarget::Styles(_) | tags::AttrTarget::Flex | tags::AttrTarget::Shorthand) => {}
-                Some(tags::AttrTarget::Prop(p)) if p.styleable() => {} // LLP 1069.011 D12, 1081 Q3
-                Some(_) => l.errors.push(LowerError {
-                    id: "lower-style-attr",
-                    message: format!(
-                        "`{}` cannot be in `style {}`: a style holds style rows and styleable props (`backgroundMaterial`, `glassGroup`, `buttonStyle`) only — no `testId`, no handlers, no other props",
-                        a.name, s.name
-                    ),
-                    span: a.span,
-                }),
-                None if a.name.starts_with("--exact-") => {
-                    l.errors.extend(lint::host_name_declared(a));
-                }
-                None => {
-                    let hint = (name.is_empty() && !a.name.is_empty())
-                        .then(|| "; the press's opacity is `opacity` in an `:active` part (LLP 1121 D8)".to_string())
-                        .or_else(|| fields::part_hint(&a.name))
-                        .or_else(|| route_parts::hint(&a.name))
-                        .or_else(|| lint::css_hint(name))
-                        .or_else(|| tags::renamed(&a.name).map(|n| {
-                            if n.starts_with(":active ") { lint::active_migration_hint(&a.name, n) }
-                            else { format!("; `{}` is spelled `{n}` here", a.name) }
-                        }))
-                        .or_else(|| tags::similar_attr(&a.name, true).map(|n| format!("; did you mean `{n}`?")))
-                        .unwrap_or_default();
-                    l.errors.push(LowerError {
-                        id: "lower-unknown-attr",
-                        message: format!("`style {}` has no attribute `{}`{hint}", s.name, a.name),
-                        span: a.span,
-                    });
-                }
-            }
-        }
-        if l.styles.insert(s.name.clone(), s.attrs.clone()).is_some() {
-            l.errors.push(LowerError {
-                id: "lower-style-duplicate",
-                message: format!("`style {}` is declared twice", s.name),
-                span: s.span,
-            });
-        }
+    l.declare_styles(file);
+    {
+        let mut refusals = error::Refusals::new();
+        lint::action_targets(checked, &mut refusals);
+        transform_drag::check_view(checked, &mut refusals);
+        l.errors.extend(refusals.into_vec());
     }
-    lint::action_targets(checked, &mut l.errors);
-    transform_drag::check_view(checked, &mut l.errors);
     l.check_anatomy(file);
     l.errors.extend(provenance::check(checked));
     let refused = l.declare_keyframes(file);
@@ -1126,6 +1073,7 @@ impl<'a> Lowerer<'a> {
         handlers: &mut Vec<(EventKind, exact_plan::ActionsId, Vec<Code>)>,
         surface: &mut Option<exact_plan::SurfacesId>,
         font: &[FontUse],
+        whole: bool,
     ) -> Result<(), LowerError> {
         match a.name.as_str() {
             "decorations" => return self.bind_decorations(tag, a, scope, locals, bindings),
@@ -1133,6 +1081,10 @@ impl<'a> Lowerer<'a> {
             "atomFaces" => return self.bind_atom_faces(a, scope, locals, bindings),
             "keep-mounted" => return self.bind_keep_mounted(a, scope, locals, bindings),
             _ => {}
+        }
+        if let Some((row, css)) = anchor_inset::row(a) {
+            bindings.push(style_row(row, self.b.constant(&Value::str(css)), true));
+            return Ok(());
         }
         let Some(mut target) = handlers::swipe::attr_valued(tag, a) else {
             return Err(unknown_attr(tag, a));
@@ -1207,6 +1159,13 @@ impl<'a> Lowerer<'a> {
             return err(
                 "lower-attr-tag",
                 format!("`alt` belongs to `image`, not `{tag}`; another element's accessible name is `aria-label`"),
+                a.span,
+            );
+        }
+        if a.name == "decoding" && tag != "image" {
+            return err(
+                "lower-attr-tag",
+                format!("`decoding` belongs to `image`, not `{tag}`"),
                 a.span,
             );
         }
@@ -1302,7 +1261,9 @@ impl<'a> Lowerer<'a> {
                 }
             }
             tags::AttrTarget::Styles(rows) => {
-                let a = &*values::fallback_tokens(a, rows)?;
+                let fallback = values::fallback_tokens(a, rows)?;
+                let unchanged_fallback = matches!(fallback, std::borrow::Cow::Borrowed(_));
+                let a = &*fallback;
                 if rows == [StyleId::FontFamily] {
                     if self.family_token(a, scope, locals, bindings)? {
                         return Ok(());
@@ -1362,7 +1323,21 @@ impl<'a> Lowerer<'a> {
                 let pressed = rows
                     .contains(&StyleId::PressTranslate)
                     .then(|| crate::lint::press_translation_arms(a, self.root, scope));
-                self.check_style(pressed.as_ref().unwrap_or(a), rows, &ty, font, scope)?;
+                values::check_whole_style_value(
+                    pressed.as_ref().unwrap_or(a),
+                    rows,
+                    &ty,
+                    font,
+                    scope,
+                    &self.types.shapes,
+                    || {
+                        whole
+                            && unchanged_fallback
+                            && written.is_none()
+                            && pressed.is_none()
+                            && self.is_authored_whole(a)
+                    },
+                )?;
                 for &row in rows {
                     bindings.push(style_row(row, code, a.written));
                 }

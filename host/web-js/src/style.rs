@@ -18,6 +18,7 @@ use exact_web::host::template::{self, Parts};
 
 mod bound;
 pub(crate) mod owner_rows;
+pub(crate) use bound::binding_literal;
 pub use bound::bound_tokens;
 
 /// A canvas's literal bitmap size (LLP 1056 D6 r3) and getContext settings
@@ -139,7 +140,8 @@ pub fn element_children(plan: &Plan, sites: &crate::emit::Sites) -> Vec<Vec<u32>
 /// with its literal rows and props, under its element parent with every
 /// region's arms flattened in; with each node's element children. Its
 /// rows are what the parts are made from, and what the inspect table
-/// (inspect.rs) reads.
+/// (inspect.rs) reads. An SVG element's DOM id is named for its view here,
+/// which a served document follows (`exact_web` `NodeTables::view`).
 pub fn static_tree(
     plan: &Plan,
     sites: &crate::emit::Sites,
@@ -157,8 +159,7 @@ pub fn static_tree(
         let mut styled = false;
         for b in node.bindings.iter() {
             let row = plan.binding(b);
-            let code = plan.code(row.expr);
-            match (row.kind, literal(plan, code)) {
+            match (row.kind, binding_literal(plan, &row)) {
                 (BindingKind::Prop, Some(v)) => match bridge::prop_value(row.id, &v) {
                     Ok((prop, value)) => ops.push(Op::SetProp {
                         id: view(i),
@@ -204,7 +205,7 @@ pub fn static_tree(
         for row in node.bindings.iter().map(|b| plan.binding(b)) {
             let bound = row.kind == BindingKind::Style
                 && row.written
-                && literal(plan, plan.code(row.expr)).is_none();
+                && binding_literal(plan, &row).is_none();
             if let Some(other) = StyleId::from_bit(row.id as u32)
                 .filter(|_| bound)
                 .and_then(other_side)
@@ -1351,6 +1352,8 @@ pub(crate) fn css_property(id: StyleId) -> String {
         StyleId::TextStrokeWidth => return "-webkit-text-stroke-width".into(),
         StyleId::TextStrokeColor => return "-webkit-text-stroke-color".into(),
         StyleId::FontSmoothing => return "-webkit-font-smoothing".into(),
+        StyleId::AnchorTop => return "top".into(),
+        StyleId::AnchorBottom => return "bottom".into(),
         id => id.name(),
     };
     for (prefix, suffix) in [

@@ -157,9 +157,12 @@ extension Presenter {
 
     /// Reveals the field being edited as the keys move, unless it is in a
     /// presentation, whose editor waits for the keys to settle
-    /// (`keyboardSettled`).
-    func revealEditorAsTheKeysMove() {
-        if editor.map({ !modals.mounts($0) }) ?? true { revealFocusedEditor() }
+    /// (`keyboardSettled`); returns whether it ran the reveal.
+    @discardableResult
+    func revealEditorAsTheKeysMove() -> Bool {
+        guard editor.map({ !modals.mounts($0) }) ?? true else { return false }
+        revealFocusedEditor()
+        return true
     }
 
     #if !os(tvOS)
@@ -172,7 +175,7 @@ extension Presenter {
     @objc func keyboardSettled(_ n: Notification) {
         updateKeyboardEndFrame(from: n)
         refitKeyboard()
-        guard keyboardTop != nil else { return }
+        guard keyboardShownForEditor else { return }
         owners.revealOnceTold()
     }
     #endif
@@ -188,7 +191,11 @@ extension Presenter {
     /// wrapper: reveal its caret, not that wrapper's far edge. The input keeps
     /// its own internal scrolling.
     func revealFocusedEditor() {
-        guard let editor else { revealOwed = false; return }
+        guard let editor else {
+            revealOwed = false
+            pinnedRoom.releaseWriterHeld()
+            return
+        }
         // Hold the reveal while a finger drags the keyboard, whose offset is the finger's, and run it as the drag ends
         guard !interactiveKeyboardDrag else { holdReveal(); return }
         revealOwed = false
@@ -209,7 +216,7 @@ extension Presenter {
 
     /// Reveal after native blocks and any pending list fill have settled.
     func revealSettledEditor() {
-        guard keyboardTop != nil else { return }
+        guard keyboardShownForEditor else { return }
         if ExactEnv.agentFreezes { revealFocusedEditor() } else { UIView.animate(withDuration: 0.25) { self.revealFocusedEditor() } }
     }
 }
@@ -256,6 +263,8 @@ package final class OwnerBlocks {
     private var resetting = false
     /// The reveal of the field being edited waits for the next telling (`revealOnceTold`).
     private(set) var revealOwed = false
+    /// Whether a keyboard frame transition is in flight between `keyboardWillChangeFrame` and `keyboardDidChangeFrame`/`keyboardWillHide`.
+    var keyboardTransitioning = false
     /// The native changes whose sample the next telling brings (`ExactSession.nativeChange`).
     private var awaiting: [PersonAct] = []
     private var viewChanges = 0
@@ -321,10 +330,82 @@ package final class OwnerBlocks {
     }
     /// The session's update as last sent (`reports`).
     private var toldSession: SessionUpdateWire?
+    /// Monotonic epoch bumped on every batch that did not originate from `OwnersIOS.tell()`:
+    /// independent content/style/layout input for iOS fitted sheets (LLP 1123 D7).
+    package private(set) var contentEpoch: UInt64 = 0
+    /// True while applying a batch returned by `OwnersIOS.tell()` or a block-only `Session.view()`,
+    /// so `noteBatch(_:)` does not bump `contentEpoch` for a sheet drag, presentation motion, or own publication.
+    private var inTell = false
+    var isInTell: Bool { inTell }
+
+    /// Whether `batch` contains only `navigationSelectedDetent` prop updates/clears, which
+    /// alone must not start a fitted transaction when moving away from the fitted stop (LLP 1123 D7).
+    private static func isOnlySelectedDetent(_ batch: Batch) -> Bool {
+        guard !batch.ops.isEmpty else { return false }
+        return batch.ops.allSatisfy { op in
+            op.op == .props
+                && op.props.keys.allSatisfy { $0 == "navigationSelectedDetent" }
+                && op.clear.allSatisfy { $0 == "navigationSelectedDetent" }
+        }
+    }
+
+    /// Called when an external input outside `Presenter.apply` changes (e.g. a native target report
+    /// returning an empty batch), so fitted sheets re-evaluate under `ownerLayout` (LLP 1123 D7).
+    package func noteExternalInput() {
+        contentEpoch &+= 1
+        #if os(iOS)
+        if presenter.session?.ownerLayout == true {
+            presenter.modals.refreshFittedSheets()
+            presenter.dialogs.refreshFittedSheets()
+        }
+        #endif
+    }
+
+    /// Called at the end of an outermost batch before deferred `afterBatch` callbacks run (`Presenter.apply`),
+    /// so nested batches (such as `deliverCovers`) never cause a duplicate epoch bump.
+    func noteBatch(_ batch: Batch) {
+        guard !inTell, presenter.session?.coversCause == nil,
+              !batch.ops.isEmpty, !Self.isOnlySelectedDetent(batch) else { return }
+        contentEpoch &+= 1
+    }
+
+    /// Called after an outermost batch and its `afterBatch` callbacks finish (`Presenter.apply`).
+    func refreshFittedAfterBatch() {
+        #if os(iOS)
+        if presenter.session?.ownerLayout == true {
+            presenter.modals.refreshFittedSheets()
+            presenter.dialogs.refreshFittedSheets()
+        }
+        #endif
+    }
+
+    /// Run `work` while suppressing `contentEpoch` bumps for owner-block-only applies.
+    package func applyFromOwners(_ work: () -> Void) {
+        let prev = inTell
+        inTell = true
+        defer { inTell = prev }
+        work()
+    }
+
+    /// Sample an owner's live `OwnerUpdateIOS` consistently across `OwnersIOS.take()` and fitted-sheet trials,
+    /// including `holdsEditor` and paired-search fallback ordinary bands (LLP 1123 D2, D7).
+    package func sampleOwner(controller: UIViewController, view: UIView, writeOrdinaryBand: Bool = true) -> OwnerUpdateIOS {
+        var update = OwnerUpdateIOS.sample(controller: controller, view: view, session: presenter.session?.view)
+        update.holdsEditor = presenter.ownsKeyboard(in: view)
+        // The visible fallback list's route, while a paired search's results hide, takes the paired search rule
+        // with its ordinary band, as the results do (LLP 1123, "Paired search"); the writer reads that band too
+        let paired = presenter.navigation.pairedFallback(in: view)
+        if let paired {
+            update.band?.bottom = paired.bottom
+            update.paired = .some(paired.field)
+        }
+        if writeOrdinaryBand { view.ordinaryBand = paired.flatMap { _ in update.band } }
+        return update
+    }
     /// The scrollers to write from their terms once the batch's frames stand (`writeScrollers`): those whose terms the
     /// batch brought or withdrew, whose box it moved, whose rows it changed, and those a new scroll view or a window
     /// took kept terms for, in the order asked, with the set of them, and the buffer a drain walks.
-    private var termsCame: [UInt32] = [], termsQueued: Set<UInt32> = [], draining: [UInt32] = []
+    private var termsCame: [UInt32] = [], termsQueued: Set<UInt32> = [], draining: [UInt32] = [], termsChanged: Set<UInt32> = [], deferredTermsChanged: Set<UInt32> = []
 
     /// Under the owner layout, the owners' updates sampled with these blocks and the session's update where it changed,
     /// framed to go with the blocks in one call, which the kernel lays out once (LLP 1123 D2; the amendment of
@@ -390,6 +471,52 @@ package final class OwnerBlocks {
             for (_, _, v) in nodes.sorted(by: { ($0.1, $0.0) < ($1.1, $1.0) }) { v.writeTerms() }
             draining.removeAll(keepingCapacity: true)
         }
+        if !termsChanged.isEmpty {
+            let changed = termsChanged
+            termsChanged.removeAll(keepingCapacity: true)
+            presenter.afterBatch { [weak self, weak presenter] in
+                guard let self, let presenter else { return }
+                if presenter.session?.view?.fitting == true {
+                    self.deferredTermsChanged.formUnion(changed)
+                    return
+                }
+                self.revealForTermsChanged(changed)
+            }
+        }
+        #endif
+    }
+
+    #if os(iOS) || os(tvOS)
+    private func revealForTermsChanged(_ changed: Set<UInt32>) {
+        guard presenter.keyboardShownForEditor, let editor = presenter.editor else { return }
+        guard !presenter.modals.mounts(editor) || !keyboardTransitioning else { return }
+        let matching = changed.compactMap { id -> NodeView? in
+            guard let node = presenter.views[id], editor.isDescendant(of: node) else { return nil }
+            return node
+        }
+        guard !matching.isEmpty else { return }
+        guard !matching.contains(where: { node in
+            guard let sv = node.scrollView else { return false }
+            return sv.isTracking || sv.isDragging || sv.isDecelerating
+        }) else { return }
+        if presenter.interactiveKeyboardDrag { presenter.holdReveal() } else { presenter.revealSettledEditor() }
+    }
+    #endif
+
+    /// Drops `pinnedDepth`-change reveals queued during `ExactView.fit()` once `fitSession` has already revealed.
+    func clearDeferredTermsChanged() {
+        #if os(iOS) || os(tvOS)
+        deferredTermsChanged.removeAll(keepingCapacity: true)
+        #endif
+    }
+
+    /// Runs any `pinnedDepth`-change reveals deferred while `ExactView.fit()` was active.
+    func finishFitReveal() {
+        #if os(iOS) || os(tvOS)
+        guard !deferredTermsChanged.isEmpty else { return }
+        let changed = deferredTermsChanged
+        deferredTermsChanged.removeAll(keepingCapacity: true)
+        revealForTermsChanged(changed)
         #endif
     }
 
@@ -420,8 +547,11 @@ package final class OwnerBlocks {
             return
         }
         guard let v = presenter.views[op.id] else { return }
-        v.more.scrollTerms = ScrollTerms(reply: op.payload)
+        let oldTerms = v.extras?.scrollTerms
+        let nextTerms = ScrollTerms(reply: op.payload)
+        v.more.scrollTerms = nextTerms
         if v.scrollView != nil { write(op.id) }
+        if oldTerms?.pinnedDepth != nextTerms?.pinnedDepth { termsChanged.insert(op.id) }
     }
 
     /// Writes scroller `id` from its terms with the batch's other scrollers (`writeScrollers`), or now outside a batch.
@@ -559,8 +689,12 @@ package final class OwnerBlocks {
             let records = takeChanges(shown: true)
             if !records.isEmpty {
                 let batch = session.runtime.blocks(records)
-                if batch.refused { callRefused() }
-                session.applyUnlessEmpty(batch, scrolled: true)
+                if batch.refused || batch.held || batch.busy {
+                    callRefused()
+                } else {
+                    callCommitted()
+                }
+                applyFromOwners { session.applyUnlessEmpty(batch, scrolled: true) }
             }
         }
         revealIfOwed()
@@ -597,6 +731,23 @@ package final class OwnerBlocks {
         guard let before = beforeTake else { return }
         beforeTake = nil
         toldState = before
+        #if os(iOS)
+        presenter.modals.rollbackFittedPublications()
+        presenter.modals.rollbackClearedFitUnsettled()
+        presenter.dialogs.rollbackFittedPublications()
+        presenter.dialogs.rollbackClearedFitUnsettled()
+        #endif
+    }
+
+    /// Confirm the last `takeChanges()` call succeeded (not refused), dropping saved rollback state.
+    package func callCommitted() {
+        beforeTake = nil
+        #if os(iOS)
+        presenter.modals.commitFittedPublications()
+        presenter.modals.commitClearedFitUnsettled()
+        presenter.dialogs.commitFittedPublications()
+        presenter.dialogs.commitClearedFitUnsettled()
+        #endif
     }
 
     /// Everything a take compares with what the runtime was last told.
@@ -636,25 +787,38 @@ package final class OwnerBlocks {
         var now: [UInt32: (block: HostBlock, placement: BlockPlacement?)] = [:]
         for pane in presenter.navigation.paneBlocks { now[pane.id] = (pane.block, pane.placement) }
         for (id, block) in presenter.navigation.barItemBlocks { now[id] = (block, nil) }
-        for (id, block) in presenter.dialogs.containingBlocks { now[id] = (block, nil) }
         var sideBars: [UInt32: UIEdgeInsets] = [:]
+        var fitUnsettled: [(UInt32, Bool)] = [], fitAdopts: [(UInt32, Bool)] = []
         #if os(iOS) || os(tvOS)
         var sampled: [UInt32: OwnerUpdateIOS] = [:]
         let sample = { (id: UInt32, controller: UIViewController, view: UIView) in
             guard self.samplesOwners else { return }
-            var update = OwnerUpdateIOS.sample(controller: controller, view: view, session: session.view)
-            update.holdsEditor = self.presenter.ownsKeyboard(in: view)
-            // The visible fallback list's route, while a paired search's results hide, takes the paired search rule
-            // with its ordinary band, as the results do (LLP 1123, "Paired search"); the writer reads that band too
-            let paired = self.presenter.navigation.pairedFallback(in: view)
-            if let paired {
-                update.band?.bottom = paired.bottom
-                update.paired = .some(paired.field)
-            }
-            view.ordinaryBand = paired.flatMap { _ in update.band }
-            sampled[id] = update
+            sampled[id] = self.sampleOwner(controller: controller, view: view)
         }
         #endif
+        for (id, block) in presenter.dialogs.containingBlocks {
+            #if os(iOS)
+            if samplesOwners, session.ownerLayout,
+               let fitted = presenter.dialogs.fittedPublication(for: id, block: block) {
+                switch fitted {
+                case .waitFirst, .holdLast:
+                    if let held = told[id] { now[id] = held }
+                    if let prev = toldUpdates[id] { sampled[id] = prev }
+                    continue
+                case .publish(let hostBlock, let unsettled, let adopt):
+                    now[id] = (hostBlock, nil)
+                    if let update = presenter.dialogs.ownerUpdate(for: id) { sampled[id] = update }
+                    if let unsettled { fitUnsettled.append((id, unsettled)) }
+                    if let adopt { fitAdopts.append((id, adopt)) }
+                    continue
+                }
+            }
+            if samplesOwners, session.ownerLayout, let update = presenter.dialogs.ownerUpdate(for: id) {
+                sampled[id] = update
+            }
+            #endif
+            now[id] = (block, nil)
+        }
         for (route, view, block, shown, presented) in routes {
             let id = route.node.id
             guard shown else {
@@ -668,6 +832,21 @@ package final class OwnerBlocks {
                 continue
             }
             #if os(iOS)
+            if presented, samplesOwners, session.ownerLayout,
+               let fitted = presenter.modals.fittedPublication(for: id, view: view, block: block) {
+                switch fitted {
+                case .waitFirst, .holdLast:
+                    if let held = told[id] { now[id] = held }
+                    if let prev = toldUpdates[id] { sampled[id] = prev }
+                    continue
+                case .publish(let hostBlock, let unsettled, let adopt):
+                    now[id] = (hostBlock, nil)
+                    sample(id, route, view)
+                    if let unsettled { fitUnsettled.append((id, unsettled)) }
+                    if let adopt { fitAdopts.append((id, adopt)) }
+                    continue
+                }
+            }
             if !presented, !ExactEnv.authoredChrome, let tabs = presenter.navigation.tabController, route.tabBarController === tabs {
                 let insets = tabs.barInsets(beside: view)
                 if insets != .zero { sideBars[id] = insets }
@@ -706,6 +885,17 @@ package final class OwnerBlocks {
             }
         }
         #endif
+        #if os(iOS)
+        if samplesOwners, session.ownerLayout {
+            var seenUnsettled = Set(fitUnsettled.map(\.0))
+            for id in presenter.modals.takeClearedFitUnsettled() where seenUnsettled.insert(id).inserted && presenter.views[id] != nil {
+                fitUnsettled.append((id, false))
+            }
+            for id in presenter.dialogs.takeClearedFitUnsettled() where seenUnsettled.insert(id).inserted && presenter.views[id] != nil {
+                fitUnsettled.append((id, false))
+            }
+        }
+        #endif
         var blocks: [(UInt32, HostBlock?)] = [], placements: [(UInt32, BlockPlacement?)] = []
         for (id, entry) in now {
             if told[id]?.block != entry.block { blocks.append((id, entry.block)) }
@@ -741,12 +931,12 @@ package final class OwnerBlocks {
         let (inPlace, nowInPlace) = stacksInPlace()
         guard withShown else {
             if !shownChanges().isEmpty || !inPlace.isEmpty { publish() }
-            return Runtime.blockRecords(blocks, placements: placements, barItems: barItems, sideBars: sideChanges) + updates
+            return Runtime.blockRecords(blocks, placements: placements, barItems: barItems, sideBars: sideChanges, fitUnsettled: fitUnsettled, fitAdopts: fitAdopts) + updates
         }
         let shown = shownChanges()
         toldShown = visibilityClaims()
         toldInPlace = nowInPlace
-        return Runtime.blockRecords(blocks, placements: placements, shown: shown, inPlace: inPlace, barItems: barItems, sideBars: sideChanges) + updates
+        return Runtime.blockRecords(blocks, placements: placements, shown: shown, inPlace: inPlace, barItems: barItems, sideBars: sideChanges, fitUnsettled: fitUnsettled, fitAdopts: fitAdopts) + updates
     }
 
     /// The stacks that show their detail in place, and how that changed since it was last told, a stack no split holds
@@ -837,8 +1027,11 @@ package final class OwnerBlocks {
         termsCame.removeAll()
         termsQueued.removeAll()
         draining.removeAll()
+        termsChanged.removeAll()
+        deferredTermsChanged.removeAll()
         #endif
         revealOwed = false
+        keyboardTransitioning = false
     }
 }
 

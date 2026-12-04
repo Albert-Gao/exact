@@ -45,9 +45,35 @@ impl<D: DataSource> Presenter<D> {
     }
     /// `{"revealed":id,"scrolled":…}`, with the observed middle before and after the request.
     pub fn reveal(&mut self, id: ViewId) -> Result<String, String> {
+        let select_open = self.live_select_list_owner();
+        if let Some(select) = select_open.filter(|&s| self.menu == Some(s)) {
+            if let Some(at) = self
+                .host
+                .kernel()
+                .select_choices(select)
+                .iter()
+                .position(|c| c.view == id)
+            {
+                return self.reveal_painted_menu_option(at, id);
+            }
+        }
         // The page under an open box is not scrolled: a tap there dismisses
-        // a light-dismiss box where it lands, and is refused under any other.
+        // a light-dismiss box or an open select list where it lands, and is
+        // refused under any other.
         if !self.alert_allows(id) {
+            if select_open.is_some() {
+                if !self.surface_row(id) && !self.bar_node(id) {
+                    if self.host.route_visibility(id).1
+                        || self.placement_hidden(id)
+                        || events::css_hidden(self.host.kernel(), id, &self.alert_roots())
+                    {
+                        return Err(format!("view {id} is hidden or inert"));
+                    }
+                    self.box_of(id)
+                        .ok_or_else(|| format!("no view {id} on screen"))?;
+                }
+                return Ok(format!("{{\"revealed\":{id},\"scrolled\":false}}"));
+            }
             return if self.alert_light_dismiss() {
                 Ok(format!("{{\"revealed\":{id},\"scrolled\":false}}"))
             } else {
@@ -343,7 +369,7 @@ impl<D: DataSource> Presenter<D> {
             self.scroll_into(target, true, true, at_start);
             self.fragment_anchor = self
                 .images
-                .pending()
+                .pending_shown()
                 .then_some((target, self.person_scrolls));
             // HTML moves the sequential focus navigation starting point to
             // the target; a focus elsewhere would take the next Tab instead.
@@ -445,7 +471,7 @@ impl<D: DataSource> Presenter<D> {
         }
         let (page, scroll) = (self.page, self.scroll.clone());
         self.scroll_into(target, true, true, at_start);
-        if !self.images.pending() {
+        if !self.images.pending_shown() {
             self.fragment_anchor = None;
         }
         self.page != page || self.scroll != scroll

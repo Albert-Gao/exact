@@ -12,11 +12,8 @@
 //! rule it mirrors. A change to one side without the other is what the parity
 //! check (a parsed document against the live DOM, in Chrome) exists to catch.
 //!
-//! What the browser decides after layout is not in a document: font loading,
-//! focus
-//! (`autofocus` is the focus controller's), scrolling, context positioning,
-//! windows chosen from scrollport geometry, and controls the glue disables
-//! until its module is ready.
+//! The browser decides font loading, focus, scrolling, context positioning
+//! and virtualized windows from its layout and activation state.
 //!
 //! Output the HTML parser would restructure — a link inside a link, a button
 //! inside a button, a NUL it drops — is a refusal naming the view, never
@@ -29,6 +26,7 @@ use super::element::{
     svg_props_of, tag_of,
 };
 use super::fonts::font_names_for_runner;
+use super::roles::{list_item_role, menu_for_children, virtual_row, RowProjection};
 use super::{layers, Host};
 
 #[path = "document_assets.rs"]
@@ -49,8 +47,8 @@ mod page;
 use crate::css;
 #[path = "document_before.rs"]
 mod before;
-use before::Before;
 pub use before::HeroImage;
+use before::{first_prop, Before};
 use exact_kernel::paint_order::{self, Child, Facts};
 use exact_kernel::{NodeFacts, PropId, SortedMap, SortedSet, ViewId};
 use exact_plan::EventKind;
@@ -67,9 +65,9 @@ use std::fmt;
 /// A projected document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
-    /// The resolved strings table, or unknown language without tables.
+    /// The document's language (`Runner::page_lang`): resolved strings table, else `app.json`'s `lang` (default `"en"`).
     pub lang: String,
-    /// CSS direction compiled from the table locale.
+    /// CSS direction (`Runner::direction`): host launch direction where set, else compiled from the table locale, else `"ltr"`.
     pub dir: String,
     /// What `#exact-root` holds: the roots' elements, in order, with no
     /// whitespace between elements (a parser keeps whitespace as text).
@@ -257,6 +255,8 @@ impl Source for DocTree {
 /// as it goes.
 #[derive(Default)]
 pub struct Writing<'w> {
+    /// Use the JS runtime's served row keys.
+    pub js_target: bool,
     /// The runtime's form (`host/render` `page::for_runtime`): only a link
     /// keeps a `data-view`, which is empty, and each inline style goes
     /// through this with the element's class, which writes what that class
@@ -270,7 +270,7 @@ pub struct Writing<'w> {
     pub prioritize_image: bool,
     /// Build-time `data-exact-media` and media asset hash tables for JS-runtime pages.
     pub tables: Option<&'w NodeTables>,
-    /// The JavaScript runtime's region anchors, written as the empty comments that runtime keeps there.
+    /// Region anchors and virtualized wrapper keys for the JavaScript runtime.
     pub anchors: Option<exact_runner::Anchors>,
 }
 
@@ -302,7 +302,7 @@ pub fn project_tree<D: DataSource>(
             .is_some_and(|site| exact_runner::rows::repeated(runner.plan(), site))
     };
     let site_of = |id: ViewId| tree.node(id).and_then(|n| n.site);
-    let anchors = writing.tables.map(|_| runner.anchors());
+    let anchors = (writing.js_target || writing.tables.is_some()).then(|| runner.anchors());
     let writing = Writing { anchors, ..writing };
     let (out, keyframes, scroll_document, _, sent, hero_image, controls) = write(
         tree,
@@ -318,7 +318,7 @@ pub fn project_tree<D: DataSource>(
         writing,
     )?;
     let document = Document {
-        lang: runner.resolved_locale().into(),
+        lang: runner.page_lang().into(),
         dir: runner.direction().into(),
         viewport_fit: first_prop(tree, tree.roots(), PropId::ViewportFit),
         interactive_widget: first_prop(tree, tree.roots(), PropId::InteractiveWidget),
@@ -379,13 +379,6 @@ pub fn before_root_with(
     )
 }
 
-fn first_prop<S: Source>(src: &S, roots: &[ViewId], id: PropId) -> Option<String> {
-    roots
-        .first()
-        .and_then(|root| src.facts(*root))
-        .and_then(|n| n.props.str(id).map(str::to_owned))
-}
-
 fn walk<D: DataSource>(
     runner: &Runner<D>,
     computed: Option<Computed>,
@@ -419,14 +412,15 @@ fn walk<D: DataSource>(
         SymbolStyle::new(runner.direction()),
         computed,
         Writing {
+            js_target: !bare,
             prioritize_image: !bare,
             tables,
-            anchors: tables.map(|_| runner.anchors()),
+            anchors: (!bare).then(|| runner.anchors()),
             ..Default::default()
         },
     )?;
     let document = Document {
-        lang: runner.resolved_locale().into(),
+        lang: runner.page_lang().into(),
         dir: runner.direction().into(),
         root: out,
         viewport_fit: first_prop(&src, &roots, PropId::ViewportFit),
@@ -500,6 +494,7 @@ fn write<S: Source>(
         scroll_document: false,
         page: before.page,
         hero: before.hero.as_ref().map(|(id, _)| *id),
+        keys: crate::document_keys::RowKeys::new(writing.js_target),
         prioritize_image: writing.prioritize_image,
         image_priority_at: None,
         css: std::collections::HashMap::new(),
@@ -511,7 +506,7 @@ fn write<S: Source>(
         controls: Vec::new(),
     };
     for root in roots {
-        walk.element(*root, None, symbol_style, false)?;
+        walk.element(*root, None, symbol_style, false, None, false)?;
     }
     let rest = walk.out[walk.sent..].to_string();
     Ok((
@@ -750,6 +745,7 @@ struct Walk<'r, 'w, S: Source> {
     /// `data-exact-frame` (host/web-js/document-scroll.js `markDocument`).
     page: SortedSet<ViewId>,
     hero: Option<ViewId>,
+    keys: crate::document_keys::RowKeys,
     prioritize_image: bool,
     image_priority_at: Option<usize>,
     /// A shared style's CSS, by the style's address: the nodes of a
@@ -776,14 +772,16 @@ impl<S: Source> Walk<'_, '_, S> {
         up: Option<ViewId>,
         symbol_style: SymbolStyle,
         folded: bool,
+        row: Option<RowProjection>,
+        in_menu: bool,
     ) -> Result<(), DocumentError> {
         let src = self.src;
         let node = src.facts(id).expect("the runner's tree names live views");
         let above = up.and_then(|u| src.facts(u));
         if node.node_type.is_metadata() {
             // The page's `<head>`, never an element (as the live host). The JavaScript runtime keeps its place
-            // in the tree with an empty `template` (mount.js `hd`), which its document carries.
-            self.out += ["", "<template></template>"][usize::from(self.anchors.is_some())];
+            // in the tree with an empty comment (mount.js `hd`), which its document carries.
+            self.anchor(|_| 1);
             return Ok(());
         }
         let refuse = |reason: &str| DocumentError {
@@ -796,14 +794,14 @@ impl<S: Source> Walk<'_, '_, S> {
             "button" if self.buttons > 0 => return Err(refuse("a button inside a button")),
             _ => {}
         }
-        // The runtime's template names a reference's target among the literal ids (`NodeTables::binds_id`).
-        let own = |v| {
-            self.tables
-                .is_some_and(|t| (self.site_of)(v).is_some_and(|site| t.binds_id(site)))
-        };
+        // The runtime's template names a reference's target among the literal ids, each for its plan node
+        // (`NodeTables::binds_id`, `NodeTables::view`).
+        let site = |v| self.tables.zip((self.site_of)(v));
+        let own = |v| site(v).is_some_and(|(t, site)| t.binds_id(site));
+        let named = |v| site(v).map_or(v, |(_, site)| NodeTables::view(site));
         let resolve = |from: ViewId, target: &str| match src.resolve(from, target) {
-            Some(to) if own(to) => src.resolve_among(from, target, &|v| !own(v)),
-            to => to,
+            Some(to) if own(to) => src.resolve_among(from, target, &|v| !own(v)).map(named),
+            to => to.map(named),
         };
         let mut props = props_of(&node);
         let symbol_style = symbol_style.at(&node, tag, &props);
@@ -815,8 +813,7 @@ impl<S: Source> Walk<'_, '_, S> {
             }
         }
         super::element::router_press(&mut props, self.presses.get(&id).copied());
-        let own_id = !(node.props.str(exact_kernel::PropId::Id).is_some() && own(id));
-        svg_props_of(&resolve, &node, &mut props, own_id);
+        svg_props_of(&resolve, &node, &mut props, (!own(id)).then(|| named(id)));
         // A page scroller in a route `navigation.project` hides is off the
         // page (`markDocument`): an inner scroller, not the document's.
         let route_hidden = self.routes.get(&id).is_some_and(|r| r.hidden);
@@ -912,20 +909,23 @@ impl<S: Source> Walk<'_, '_, S> {
                 node.style.display,
                 exact_kernel::Display::Flex | exact_kernel::Display::Grid
             )) << 12);
-        let z = node
-            .style
-            .mask
-            .has(exact_kernel::StyleId::ZIndex)
-            .then_some(node.style.z_index)
-            .flatten()
-            .map(|z| z.clamp(-paint_order::Z_MAX, paint_order::Z_MAX));
-        let z = z.map_or_else(|| "null".into(), |z| z.to_string());
+        let z = assets::nodes::z_index(node.style).map_or_else(|| "null".into(), |z| z.to_string());
         let mut attrs: Vec<(String, Option<String>)> = Vec::new();
+        if element == "img" {
+            let decoding =
+                super::element::image_decoding(props.get("decoding").map(String::as_str));
+            attrs.push(("decoding".into(), Some(decoding.into())));
+            if decoding != "sync" && (self.lazy)(id) {
+                attrs.push(("loading".into(), Some("lazy".into())));
+            }
+        }
         let mut content: Option<String> = None;
         let mut markup: Option<String> = None;
         for (name, value) in &props {
             match name.as_str() {
+                "decoding" if element == "img" => {}
                 "aria-keyshortcuts" if exact_plan::shortcut::portable(value) => {}
+                "data-listitemkey" => attrs.push(self.keys.attr(id, &self.anchors, node, value)?),
                 // As the JavaScript runtime keeps it (focus.js `autofocusProp`): the browser
                 // focuses the served field at load, and a false one is kept for the agent's tree.
                 "autofocus" if self.tables.is_some() => attrs.push(if value == "true" {
@@ -1017,6 +1017,14 @@ impl<S: Source> Walk<'_, '_, S> {
         if let (Some(computed), Some(css)) = (self.computed.as_mut(), kept) {
             computed.push((id, tag.into(), props, css));
         }
+        let row = if node.props.str(PropId::ListItemKey).is_some() {
+            above.as_ref().and_then(|owner| {
+                virtual_row(src, &node, owner, in_menu, self.buttons > 0, &mut attrs)
+            })
+        } else {
+            row
+        };
+        let row = row.and_then(|projection| projection.apply(id, &mut attrs));
         // `navigation.project`: routes other than the selected one (and the
         // one under a selected modal) are hidden; every route but the
         // selected one is inert.
@@ -1051,12 +1059,6 @@ impl<S: Source> Walk<'_, '_, S> {
         }
         if let (Some(tables), Some(site)) = (self.tables, (self.site_of)(id)) {
             tables.write(site.0, &node, &mut attrs, &mut style);
-        }
-        if element == "img" {
-            attrs.push(("decoding".into(), Some("async".into())));
-            if (self.lazy)(id) {
-                attrs.push(("loading".into(), Some("lazy".into())));
-            }
         }
         // `attach`: the view id, and a tab stop for an element that hears
         // focus, blur or keys and is not one already.
@@ -1168,24 +1170,14 @@ impl<S: Source> Walk<'_, '_, S> {
         let only = children.len() == 1;
         let list = node.node_type == exact_kernel::NodeType::List
             && node.props.bool(PropId::Virtualized) != Some(true);
+        let child_menu = menu_for_children(&node, tag, in_menu);
         for child in children.iter().copied() {
             self.anchor(|anchors| anchors.before(child));
             let item = if list {
                 src.facts(child)
                     .filter(|c| !c.node_type.is_metadata())
                     .map(|c| {
-                        let role = if node
-                            .props
-                            .str(PropId::AccessibilityRole)
-                            .is_some_and(|r| !role_is(r, "list") && !role_is(r, "directory"))
-                            || c.props
-                                .str(PropId::AccessibilityRole)
-                                .is_some_and(|r| role_is(r, "listitem"))
-                        {
-                            "presentation"
-                        } else {
-                            "listitem"
-                        };
+                        let role = list_item_role(&node, Some(&c));
                         // Top layers do not count as modal-card body rows (navigation.js).
                         let layer = tag_of(&c, self.buttons > 0) == "dialog"
                             || c.props.str(PropId::Popover).is_some();
@@ -1204,7 +1196,7 @@ impl<S: Source> Walk<'_, '_, S> {
                 && src
                     .facts(child)
                     .is_some_and(|c| folds(&c, &node, above.as_ref(), true, handled));
-            self.element(child, Some(id), symbol_style, fold)?;
+            self.element(child, Some(id), symbol_style, fold, row, child_menu)?;
             if item.is_some() {
                 self.out.push_str("</div>");
             }
@@ -1224,9 +1216,9 @@ impl<S: Source> Walk<'_, '_, S> {
         Ok(())
     }
 
-    /// The region anchors at one place among a parent's children ([`Writing::anchors`]).
+    /// The comments at one place among a parent's children ([`Writing::anchors`]): region anchors, or a head's.
     fn anchor(&mut self, count: impl Fn(&exact_runner::Anchors) -> u32) {
-        let count = self.anchors.as_ref().map_or(0, count);
+        let count = self.tables.and(self.anchors.as_ref()).map_or(0, count);
         (0..count).for_each(|_| self.out.push_str("<!---->"));
     }
 
@@ -1462,32 +1454,6 @@ fn escape(out: &mut String, text: &str, attribute: bool) -> Result<(), &'static 
     }
     out.push_str(&text[run..]);
     Ok(())
-}
-
-// Resolve the first concrete ARIA role before supplying item semantics.
-fn role_is(value: &str, wanted: &str) -> bool {
-    let mut words = value
-        .split(['\t', '\n', '\x0c', '\r', ' '])
-        .filter(|r| !r.is_empty());
-    let Some(first) = words.next() else {
-        return false;
-    };
-    if first.eq_ignore_ascii_case(wanted) {
-        return true;
-    }
-    let Some(next) = words.next() else {
-        return false;
-    };
-    let known = |word: &str| {
-        exact_kernel::ARIA_ROLES
-            .iter()
-            .any(|r| r.eq_ignore_ascii_case(word))
-    };
-    !known(first)
-        && std::iter::once(next)
-            .chain(words)
-            .find(|r| known(r))
-            .is_some_and(|r| r.eq_ignore_ascii_case(wanted))
 }
 
 #[cfg(test)]

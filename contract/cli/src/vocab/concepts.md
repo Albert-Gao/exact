@@ -290,12 +290,13 @@ component App
   with `navigationSplit="split"`: 840 px and up or across a hinge on the web, and on iOS UIKit's
   split view where UIKit shows both columns: an iPad, in a tab too, and the iPhone Duo open, outside
   a tab (LLP 1127); the Mac, the painted hosts and an iPad outside a tab split such a list unasked,
-  and `"none"` pushes everywhere. The first route's rows push (a `link`, or a `press` that writes
-  the router) and draw the `forward-chevron`; a chevron on a row that only selects is decoration. On
-  iOS and the web a narrow window pushes, unless a hinge divides it on the web; the Mac splits at any
-  width. A row pressed while a detail shows pushes another; to swap the detail instead, `open`
-  replaces when one shows: `nav = top(nav).name == "recipe" ? replace(nav, path("recipe", name)) :
-  push(nav, path("recipe", name))`.
+  an iPad unless the list is written as a grid of columns (`contract vocab navigationSplit` says
+  what one is), and `"none"` pushes everywhere. The first route's rows push (a `link`, or a `press`
+  that writes the router) and draw the `forward-chevron`; a chevron on a row that only selects is
+  decoration. On iOS and the web a narrow window pushes, unless a hinge divides it on the web; the
+  Mac splits at any width. A row pressed while a detail shows pushes another; to swap the detail
+  instead, `open` replaces when one shows: `nav = top(nav).name == "recipe" ? replace(nav,
+  path("recipe", name)) : push(nav, path("recipe", name))`.
 - The chevron is the row's last child with no colour or size of yours: UIKit's grey
   disclosure. A row that wraps (`flex-wrap`) at large text sizes wraps its parts in a `row
   flex=1 min-width=0 flex-wrap="wrap"` and leaves the chevron after it, at the trailing edge.
@@ -806,6 +807,7 @@ component App
 ```
 
 - `case _` and `default` are `else`; one `match` takes an option or a value, never both.
+- In an action, a `case` arm may be empty (doing nothing while counting toward exhaustiveness); `else` needs a body.
 
 ## for: one node per item
 names: each, forEach, v-for, list-render, index
@@ -1114,6 +1116,11 @@ component App
   `e: MouseEvent`, keeps `e.clientX`, `e.clientY` (both 0 from a key; then leave the insets
   `auto`), and calls `showPopover("menu", source="button")`; the popover writes them as `left`
   and `top` with `margin=0` and no `position-area`. iOS keeps the menu on its invoker (LLP 1021 D2).
+- A viewport-fixed popover's literal `top` or `bottom` can use `anchor(top)`, `anchor(bottom)`, or
+  `anchor(center)` with `position-area` unset. Open it with `showPopover(id, source=…)`, use
+  `position-try-fallbacks="flip-block"` to flip to the opposite edge, and use `margin-top` or
+  `margin-bottom` for a gap. Both web targets place it; native builds emit `style-undrawn`
+  (LLP 1159.000) and terminal entries refuse it (LLP 1021 D2).
 
 A test opens one with `tap "sort"`, a long-press one with `tap "row-1" contextmenu`, then
 taps the item. A row whose `popovertarget` names another menu is its submenu.
@@ -2030,7 +2037,12 @@ component App
 - `bun exact.mjs forma import css tokens.css` writes a stylesheet's `:root` custom properties
   into `app.forma`, a `prefers-color-scheme: dark` redeclaration as `light-dark()`, between
   `// forma:import tokens.css` and `// forma:end`; after an edit, import again. A `.dark` or
-  `[data-theme]` scope, or a value built around a `var()`, is refused by name.
+  `[data-theme]` scope, or a value built around a `var()`, is refused by name. For `:root`
+  with `.dark` (the dark side of a colour pair) or a named theme (`.theme-blue`,
+  `[data-theme=blue]`), use `forma import shadcn`; for Tailwind v4 `@theme` themes, use
+  `forma import tailwind`. Both propose renamed tokens (`shadcn.*` and `tw.*` by default:
+  `var(--shadcn.ink)` for shadcn's `--ink`, `var(--tw.ink)` for Tailwind's `--color-ink`);
+  write each accepted token's name as it appears in `app.forma`.
 - A token of another kind (`color="var(--space)"` for a length) is refused as its name is.
 - JavaScript's `var`, a name inside an action, is `let` (`contract vocab let`).
 
@@ -2076,7 +2088,13 @@ styles, by CSS's name and value (`padding=16`, `font-family="Georgia, serif"`). 
 inherits are inherited, so `font-family` and `color` on the root reach every text below it. A
 `style Name` block at file scope is a class that an element takes with `class=Name`; its own
 attributes win over the class's. A stylesheet's custom properties become the app's design:
-`bun exact.mjs forma import css tokens.css`, then `var(--name)` names one (`contract vocab var`).
+`bun exact.mjs forma import css tokens.css` writes `:root` and `prefers-color-scheme: dark`
+variables by name, `forma import shadcn` proposes `shadcn.*` tokens (by default) for `:root`,
+`.dark` (dark pairs), and named themes (`.theme-blue`, `[data-theme=blue]`), and
+`forma import tailwind` proposes `tw.*` tokens (by default) for Tailwind v4 `@theme`. Once in
+`app.forma`, write a token by its name in `app.forma` or as `var(--<name>)` — for example
+`var(--ink)`, `var(--shadcn.ink)` (from shadcn's `--ink`), or `var(--tw.ink)` (from Tailwind's
+`--color-ink`) (`contract vocab var`).
 
 ```contract
 style Card
@@ -2091,7 +2109,7 @@ component App
         text "Ivysaur"
 ```
 
-More: docs/recipes/web-look.md
+More: docs/recipes/web-look.md, docs/recipes/forma.md
 
 ## cache: keeping an API's answers (HTTP caching, memoizing)
 names: caching, http-cache, cache-control, max-age, memoize, memoization
@@ -2109,11 +2127,13 @@ More: docs/recipes/rest-backend.md
 ## rtl: an app in Arabic, Hebrew, Persian or Urdu (right to left)
 names: right-to-left, RTL, dir, bidi, I18nManager, isRTL, forceRTL, writing-direction, layout-direction
 
-An app's direction comes from the strings table it shows (LLP 1060): with `strings/ur.json`
-shown, the web's document is `lang="ur" dir="rtl"`, and a native host lays out and reads aloud
-right to left, so rows and alignment mirror with no `direction` written. The table shown is the
-one for the person's language, else the base. The base is `en` unless app.json names another,
-so an app only in Urdu says:
+An app's direction comes from the strings table it shows (LLP 1060), except on hosts that fix
+their process layout direction at launch (such as macOS, where a left-to-right Mac process keeps
+rows and alignment left to right): with `strings/ur.json` shown, the web's document is
+`lang="ur" dir="rtl"`, and native hosts without a fixed launch direction lay out right to left so
+rows and alignment mirror with no `direction` written, while reading aloud uses the table's
+language. The table shown is the one for the person's language, else the base. The base is `en`
+unless app.json names another, so an app only in Urdu says:
 
 ```json
 { "strings": { "base": "ur" } }
@@ -2121,7 +2141,11 @@ so an app only in Urdu says:
 
 `strings/ur.json` then holds every key a `t("key")` reads, as `{"title": "سلام"}`. Without
 that line, a build with no `strings/en.json` is refused (`strings-base-missing`). On the web the
-agent's `state` shows the page's as `language {"lang":"ur","dir":"rtl"}`.
+agent's `state` shows the page's as `language {"lang":"ur","dir":"rtl"}`. To read the page's
+writing direction or language in a component, declare `dir` (`"ltr"` | `"rtl"`) and `lang` on an
+`exactPage()` resource (`exactPage().dir`, `exactPage().lang`); on hosts that fix their process
+direction at launch (such as macOS), `exactPage().dir` reflects the process direction over the
+table's.
 
 `direction="rtl"` is CSS's, for one box: it mirrors that box's content and leaves the page's
 `lang` and `dir` alone. Use it for a run that reads against the page, as `direction="ltr"` on a

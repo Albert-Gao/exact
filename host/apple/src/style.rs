@@ -213,6 +213,13 @@ fn style_json_rows_into(
             RowValue::ShapeOutside(_) => false, // LLP 1043.000 M3
             // The kernel's own (LLP 1123 D5): the lengths that read them are sent resolved
             RowValue::SafeAreaProperties(_) => false,
+            RowValue::AnchorInset(_) => {
+                skipped.push(Skipped {
+                    row: id,
+                    reason: "anchor insets are not wired on Apple hosts yet",
+                });
+                false
+            }
             // Layout only (LLP 1053 G1): the kernel sizes the box.
             RowValue::AspectRatio(_) => false,
             // The host claims the window's guide at it (LLP 1123 D16)
@@ -468,7 +475,7 @@ fn style_json_rows_into(
             }
             RowValue::LineHeight(v) => {
                 match v {
-                    exact_kernel::LineHeight::Number(n) if n == 0.0 => {
+                    exact_kernel::LineHeight::Number(0.0) => {
                         out.push('0');
                     }
                     exact_kernel::LineHeight::Number(n) => {

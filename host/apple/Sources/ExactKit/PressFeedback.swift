@@ -28,6 +28,9 @@ package struct PressFeedback {
     /// When the platform's dim (LLP 1115, `dimPress`) went down; nil while
     /// none is held.
     var dimmedAt: CFTimeInterval?
+    /// True once a `pressDim` Core Animation has been added to the layer, so
+    /// unpressed recycled views skip `layer.animationKeys()` inspection.
+    var hasDim = false
     #endif
     /// In and back alike: a fast settle that reads as a physical give.
     package static let duration: CFTimeInterval = 0.12
@@ -318,10 +321,19 @@ extension NodeView {
         // a press folds into the scale.
         // Outermost, a layout transition's offset; its size is the surface's
         // alone (`Surface.swift`, LLP 1063).
-        let o = transformOriginPoint, d = CGPoint(x: o.x - bounds.midX, y: o.y - bounds.midY), s = CGPoint(x: scale.x * pressModelFactor, y: scale.y * pressModelFactor)
+        let s = CGPoint(x: scale.x * pressModelFactor, y: scale.y * pressModelFactor)
+        let hasOwnAffine = translate != .zero || rotate != 0 || s.x != 1 || s.y != 1
+        let inSpace = standsInSpace
+        let d: CGPoint
+        if hasOwnAffine || inSpace || press.easedAbout != nil {
+            let o = transformOriginPoint
+            d = CGPoint(x: o.x - bounds.midX, y: o.y - bounds.midY)
+        } else {
+            d = .zero
+        }
         followPressEase(about: d)
         let outer = hostPlacement
-        if let space = spaceTransform(origin: d, scale: s) {
+        if inSpace, let space = spaceTransform(origin: d, scale: s) {
             // A 3D rotation or a z translation (LLP 1077 D8): the layer's own
             // transform, the view's affine one left at identity.
             if transform != .identity { transform = .identity }
@@ -329,14 +341,25 @@ extension NodeView {
             layer.transform = CATransform3DConcat(space, CATransform3DMakeAffineTransform(outer))
             return
         }
-        let own = CGAffineTransform(translationX: translate.x + d.x, y: translate.y + d.y).rotated(by: rotate * .pi / 180).scaledBy(x: s.x, y: s.y).translatedBy(x: -d.x, y: -d.y)
-        transform = own.concatenating(outer)
+        let next: CGAffineTransform
+        if hasOwnAffine {
+            let own = CGAffineTransform(translationX: translate.x + d.x, y: translate.y + d.y).rotated(by: rotate * .pi / 180).scaledBy(x: s.x, y: s.y).translatedBy(x: -d.x, y: -d.y)
+            next = outer.isIdentity ? own : own.concatenating(outer)
+        } else {
+            next = outer
+        }
+        if !CATransform3DIsIdentity(layer.transform) || transform != next {
+            transform = next
+        }
     }
     /// Where the host moves the box beyond its layout and its own CSS
     /// transform: a layout transition's offset, a sticky box's scroll offset
     /// (LLP 1083), a keyboard toolbar's lift and a context preview's projection.
     var hostPlacement: CGAffineTransform {
-        let placed = CGAffineTransform(translationX: layoutOffset.x + stickyOffset.x, y: layoutOffset.y - keyboardLift + stickyOffset.y + controlRide).concatenating(contextTransform)
+        let tx = layoutOffset.x + stickyOffset.x
+        let ty = layoutOffset.y - keyboardLift + stickyOffset.y + controlRide
+        let placed = (tx == 0 && ty == 0) ? contextTransform
+            : (contextTransform.isIdentity ? CGAffineTransform(translationX: tx, y: ty) : CGAffineTransform(translationX: tx, y: ty).concatenating(contextTransform))
         // A zoomable scroller's child, scaled about its box's top left and
         // moved to where its zoom centres it (`ScrollZoomIOS.swift`); UIKit
         // scales about the centre.
@@ -455,8 +478,7 @@ extension NodeView {
     /// once. An untransformed box has no press in it to undo.
     func pressInside(_ windowPoint: NSPoint) -> Bool {
         let p = local(windowPoint), f = plane == nil ? 1 : pressFactor, o = transformOriginPoint
-        let area = drawsRowBezel ? rowBezelRect ?? hitBounds : hitBounds
-        return area.contains(CGPoint(x: o.x + (p.x - o.x) * f, y: o.y + (p.y - o.y) * f))
+        return (rowBezelHitRect ?? hitBounds).contains(CGPoint(x: o.x + (p.x - o.x) * f, y: o.y + (p.y - o.y) * f))
     }
     #endif
 }
@@ -530,11 +552,13 @@ extension NodeView {
 
     /// Dim (`down`) or lift it. `instantly` drops it without moving.
     package func dimPress(_ down: Bool, instantly: Bool = false) {
+        if !down && press.dimmedAt == nil && !press.hasDim { return }
         let now = CACurrentMediaTime()
         let depth = dimOpacityDepth
         if down {
             guard press.dimmedAt == nil else { return }
             press.dimmedAt = now
+            press.hasDim = true
             // A release deferred a frame (item 3) is dropped: the dim shows still.
             let deferred = dimAnimations().filter { $0.key.hasPrefix("pressDim.out.") && $0.animation.beginTime > layer.convertTime(now, from: nil) }
             for (key, _) in deferred { layer.removeAnimation(forKey: key) }
@@ -551,13 +575,17 @@ extension NodeView {
             return
         }
         guard let at = press.dimmedAt else {
-            if instantly { for (key, _) in dimAnimations() { layer.removeAnimation(forKey: key) } }
+            if instantly {
+                for (key, _) in dimAnimations() { layer.removeAnimation(forKey: key) }
+                press.hasDim = false
+            }
             return
         }
         press.dimmedAt = nil
         // A view taken for another node or flying, and the agent's clock, drop the dim at once (items 4, 5).
         if instantly || ExactEnv.agentFreezes {
             for (key, _) in dimAnimations() { layer.removeAnimation(forKey: key) }
+            press.hasDim = false
             return
         }
         layer.removeAnimation(forKey: "pressDim")

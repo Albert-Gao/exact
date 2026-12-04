@@ -120,7 +120,7 @@ pub fn serve<D: DataSource + Default>(
     0
 }
 
-pub use stdio::{handle, handle_for_window};
+pub use stdio::{handle, handle_for_window, handle_for_window_at_native_scale};
 
 /// Add the session identity after the host's operation (LLP 1029.000.002 D10).
 fn tagged<D: DataSource>(p: &Presenter<D>, _line: &str, reply: String) -> String {
@@ -171,6 +171,7 @@ fn answer_line<D: DataSource>(p: &mut Presenter<D>, line: &str) -> String {
     }
     match field_str(line, "op").as_deref() {
         Some("tree") => tree(p, line),
+        Some("keyboard") => p.agent_keyboard(&q),
         // The agent's clock presents no frame (LLP 1079 D4); the display
         // loop's are sampled there (frames.rs). `perf <target>` is the runner's.
         Some("perf") if field_bool(line, "frames") => r#"{"virtual":true}"#.to_string(),
@@ -334,7 +335,7 @@ fn answer_line<D: DataSource>(p: &mut Presenter<D>, line: &str) -> String {
                 }
                 return match p.agent_back(p.host().now()) {
                     None => {
-                        error("back: nothing to go back from: no route is beneath the selected one")
+                        error("back: nothing to go back from: no dismissible surface or route can take Back")
                     }
                     Some(answer) => answer.to_string(),
                 };
@@ -887,37 +888,41 @@ fn prefer_fold<D: DataSource>(
         .map(|e| error(&e))
 }
 
-/// Actual presenter resize and CPU/GPU frame construction before replying.
-/// No DRM mode switch, desktop compositor or physical display is involved.
-fn resize<D: DataSource>(p: &mut Presenter<D>, request: &serde_json::Value) -> String {
+pub(super) fn parse_resize(request: &serde_json::Value) -> Result<(f64, f64), String> {
     let invalid = || {
         malformed("tap resize needs exactly two integer dimensions in 64...4096, area <= 8388608, and no other input fields")
     };
-    let Some(object) = request.as_object() else {
-        return invalid();
-    };
+    let object = request.as_object().ok_or_else(invalid)?;
     if object
         .keys()
         .any(|k| !matches!(k.as_str(), "op" | "session" | "resize"))
     {
-        return invalid();
+        return Err(invalid());
     }
-    let Some(pair) = request["resize"].as_array().filter(|p| p.len() == 2) else {
-        return invalid();
-    };
-    let Some(w) = pair[0].as_f64() else {
-        return invalid();
-    };
-    let Some(h) = pair[1].as_f64() else {
-        return invalid();
+    let pair = request["resize"]
+        .as_array()
+        .filter(|p| p.len() == 2)
+        .ok_or_else(invalid)?;
+    let (Some(w), Some(h)) = (pair[0].as_f64(), pair[1].as_f64()) else {
+        return Err(invalid());
     };
     if [w, h]
         .iter()
         .any(|v| !v.is_finite() || v.fract() != 0.0 || !(64.0..=4096.0).contains(v))
         || w * h > 8_388_608.0
     {
-        return invalid();
+        return Err(invalid());
     }
+    Ok((w, h))
+}
+
+/// Actual presenter resize and CPU/GPU frame construction before replying.
+/// No DRM mode switch, desktop compositor or physical display is involved.
+fn resize<D: DataSource>(p: &mut Presenter<D>, request: &serde_json::Value) -> String {
+    let (w, h) = match parse_resize(request) {
+        Ok(size) => size,
+        Err(message) => return message,
+    };
     if let Some(e) = p.resize(w as f32, h as f32) {
         return error(&e);
     }

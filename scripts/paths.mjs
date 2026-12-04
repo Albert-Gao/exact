@@ -20,6 +20,12 @@ let launcher = false;
 export const launcherRuns = () => { launcher = true; };
 export const isLauncher = () => launcher;
 
+/** The launcher a build can name in a diagnostic replay. */
+export function contractLauncherEnv(script, env = process.env) {
+  const bun = env.EXACT_CONTRACT_BUN ?? (/^bun(?:\.exe)?$/i.test(process.argv0) ? process.argv0 : process.execPath);
+  return { EXACT_CONTRACT_SCRIPT: script, EXACT_CONTRACT_BUN: bun };
+}
+
 const sameFile = (a, b) => {
   try { return realpathSync(a) === realpathSync(b); } catch { return false; }
 };
@@ -371,3 +377,6 @@ export function systemChrome({ environment = process.env, platform = process.pla
 }
 /** How "…, or set CHROME" ends: with the browser `systemChrome` found, or as advice to name one. */
 export const chromeHere = (here) => (here ? `='${here}' to use the Chrome installed here (not the pinned revision)` : ' to a browser');
+
+/** Wait for `stream.write` to flush buffered pipe bytes before an immediate `process.exit`, leaving write errors unchanged. */
+export const writeStream = (stream, text) => (!text?.length ? Promise.resolve() : new Promise((done) => stream.write(text, () => done())));

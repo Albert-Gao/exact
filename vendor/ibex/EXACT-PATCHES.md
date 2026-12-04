@@ -1424,3 +1424,54 @@ differed. Replay on a refresh unless upstream calls `url::quirks` itself.
 comma-joined `Set-Cookie` string with RFC-6265-aware `split_set_cookie_header`
 (using Apple public API only). Replay on refresh unless upstream adopts it
 (LLP 1195.000 D5, LLP 1162, expo/exact#2721).
+
+## Local patch 58, a multipart filename keeps its line breaks
+
+`stdlib/multipart.rs` makes a field name's lone CR and lone LF CRLF before it
+escapes CR, LF and `"` as `%0D`, `%0A` and `%22`, and escapes a filename without
+that step, as HTML's multipart/form-data encoding algorithm does: a filename
+`n\nm` goes out as `n%0Am`, as Chrome sends it. Upstream normalized both. The
+`names_and_filenames_follow_the_html_escaping_algorithm` test pins a name and a
+filename holding a lone CR, a lone LF, a CRLF and a quote; Exact's
+`host/painted/src/transfer_files.rs` checks the same through a background-transfer
+form. Replay on a refresh unless upstream escapes filenames alone.
+
+## Local patch 59, `hour12: false` is `h23`
+
+`stdlib/intl_datetime.rs` resolves `hour12: false` to `h23` unless the
+locale's own default cycle is `h24`, as ECMA-402 2024 does (it takes the
+locale's `[[hourCycle24]]`). Upstream kept the rule of ECMA-402 2023 and
+earlier: `h23` when the default is `h11` or `h23`, otherwise `h24`. A locale
+whose default is `h12` (`en-US`, `ko-KR`) therefore got `h24`, and
+`toLocaleTimeString("en-US", { hour12: false })` printed midnight as `24:05`
+with full ICU data too; `de-DE`, `fr-FR`, `en-GB` and `ja-JP` already got
+`h23`. Android's English-only data formats every locale as `en-US`, so there
+every locale was hit. `hour12: true` and a locale's `-u-hc` with no `hour12`
+are unchanged; `en-US-u-hc-h24` with `hour12: false` is now `h23`, as the spec
+drops `hc` when `hour12` is set (V8 keeps `h24`). `js/tests/it/inputs.rs`
+checks the midnight hour. Replay on a refresh unless upstream adopts the 2024
+rule.
+
+## Local patch 60, an absent minimum fraction follows a smaller maximum
+
+`bindings/intl_number_format.js`, and `stdlib/intl.rs`'s check of what it
+passes, resolve fraction digits as ECMA-402 2023's
+SetNumberFormatDigitOptions does: with only `maximumFractionDigits` given, the
+minimum is the smaller of the style's default and that maximum, so
+`{ style: "currency", currency: "USD", maximumFractionDigits: 0 }` formats
+`$1,235` as Chrome, Safari and Firefox do. Upstream kept ECMA-402 2020's rule,
+which took the currency's two digits as the minimum and threw a RangeError. An
+explicit minimum above the maximum still throws. Exact's
+`pure::a_currency_formats_with_fewer_fraction_digits_than_its_own` checks it.
+Replay on a refresh unless upstream adopts the 2023 rule.
+
+## Local patch 61, a currency's fraction digits are the defaults only in standard notation
+
+`bindings/intl_number_format.js` reads `notation` before the fraction-digit
+defaults, and it and `stdlib/intl.rs` take the currency's digits as the defaults
+only in standard notation, as ECMA-402's InitializeNumberFormat does. Scientific,
+engineering and compact notation take a decimal number's 0 and 3, so
+`{ style: "currency", currency: "USD", notation: "scientific" }` formats 1234.5
+as `$1.235E3`, as Chrome does; upstream wrote `$1.23E3`. Exact's
+`pure::a_currency_takes_its_own_fraction_digits_only_in_standard_notation`
+checks it. Replay on a refresh unless upstream adopts the rule.

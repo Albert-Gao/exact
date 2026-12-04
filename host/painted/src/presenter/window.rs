@@ -22,6 +22,46 @@
 //! Desktop Linux has no shell that calls this: its viewport is the display,
 //! and its insets stay zero.
 use super::*;
+#[path = "keyboard.rs"]
+mod keyboard;
+
+impl<D: DataSource> Presenter<D> {
+    /// Publish the size, scale, display mode and title-bar area of one native window frame.
+    pub fn set_window_display(
+        &mut self,
+        (width, height): (f32, f32),
+        scale: f32,
+        mode: exact_runner::viewport::DisplayMode,
+        area: Option<exact_kernel::Rect>,
+    ) -> Option<String> {
+        if !scale.is_finite() || scale <= 0.0 {
+            return Some("display scale must be finite and positive".into());
+        }
+        let area_changed = self.host.kernel().env().titlebar_area != area;
+        if let Some(error) = self
+            .host
+            .set_window_display(width, height, scale, mode, area)
+        {
+            return Some(error);
+        }
+        self.dirty |= area_changed || self.brush.scale != scale;
+        self.brush.scale = scale;
+        self.finish_resize(width, height)
+    }
+
+    pub(super) fn finish_resize(&mut self, width: f32, height: f32) -> Option<String> {
+        let geometry_changed = self.viewport != (width, height);
+        self.field_reveal |= geometry_changed;
+        self.dirty |= geometry_changed;
+        self.viewport = (width, height);
+        crate::desktop::surface(self.viewport, self.brush.scale, self.pointer);
+        self.images.fit(self.viewport, self.brush.scale);
+        if geometry_changed {
+            self.collection.advance_all();
+        }
+        self.after_commit()
+    }
+}
 
 /// A window's size and the system's insets on it, in points; each inset is
 /// top, right, bottom, left.
@@ -97,6 +137,8 @@ pub(super) struct State {
     /// reader's [`Presenter::reader_frame_focused`]): a keyboard that rises
     /// for a field in it keeps the frame in view.
     guest: Option<(ViewId, exact_kernel::NodeKey, u64)>,
+    /// LLP 1039 D11: resting keyboard overlap reconciliation state.
+    d11: keyboard::State,
 }
 
 impl<D: DataSource> Presenter<D> {
@@ -155,6 +197,19 @@ impl<D: DataSource> Presenter<D> {
         self.window.window.as_ref()
     }
 
+    /// The keyboard policy the first root declares for the window, for the kernel under owner layout (LLP 1123 D7).
+    /// The painted presenter has no separate visual viewport and resizes on `resizes-visual` (`window_policy`),
+    /// so it reports `ResizesContent` there to match what the stage does.
+    pub(super) fn window_keyboard_policy(&self) -> Option<exact_kernel::KeyboardPolicy> {
+        self.window.window?;
+        Some(match self.window_policy().1 {
+            Keyboard::ResizesContent | Keyboard::ResizesVisual => {
+                exact_kernel::KeyboardPolicy::ResizesContent
+            }
+            Keyboard::Overlays => exact_kernel::KeyboardPolicy::OverlaysContent,
+        })
+    }
+
     /// What the first root says of the window: whether the page covers it
     /// (`viewport-fit="cover"`), and what a keyboard does.
     fn window_policy(&self) -> (bool, Keyboard) {
@@ -173,18 +228,6 @@ impl<D: DataSource> Presenter<D> {
             _ => Keyboard::ResizesContent,
         };
         (prop(PropId::ViewportFit) == Some("cover"), keyboard)
-    }
-
-    /// The first root's `interactive-widget` policy in the kernel's form (LLP 1123 D7).
-    pub(super) fn window_keyboard_policy(&self) -> Option<exact_kernel::KeyboardPolicy> {
-        // A shell that told no window has no software keyboard, and reports no policy for one
-        self.window()?;
-        let (_, policy) = self.window_policy();
-        Some(match policy {
-            Keyboard::Overlays => exact_kernel::KeyboardPolicy::OverlaysContent,
-            Keyboard::ResizesVisual => exact_kernel::KeyboardPolicy::ResizesVisual,
-            Keyboard::ResizesContent => exact_kernel::KeyboardPolicy::ResizesContent,
-        })
     }
 
     /// A TV's screen may overscan its edges: Android TV keeps content 5% in
@@ -249,12 +292,13 @@ impl<D: DataSource> Presenter<D> {
             ),
         };
         // The keyboard's top edge in the window, and how much of the frame
-        // it covers.
+        // it covers (or the agent's synthetic overlap, LLP 1039 D11).
         let top = window.size.1 - window.keyboard[2];
-        let keyboard = match window.keyboard[2] > 0.0 {
+        let host_keyboard = match window.keyboard[2] > 0.0 {
             true => (frame[1] + frame[3] - top).clamp(0.0, frame[3]),
             false => 0.0,
         };
+        let keyboard = self.keyboard_effective_overlap(host_keyboard);
         let unobscured_frame = frame;
         if keyboard > 0.0 && policy != Keyboard::Overlays {
             frame[3] = (frame[3] - keyboard).max(1.0);
@@ -282,7 +326,6 @@ impl<D: DataSource> Presenter<D> {
         self.dirty |= self.window.frame != Some(frame) || moved || self.brush.bands != bands;
         self.brush.bands = bands;
         self.window.frame = Some(frame);
-        self.window.keyboard = keyboard;
         // The size, the insets and the keyboard's overlap in one commit (LLP
         // 1039 D9): a reader of `height` and `keyboardHeight` never sees the
         // keys without the viewport they shrank, nor a rotation's insets
@@ -309,6 +352,10 @@ impl<D: DataSource> Presenter<D> {
             moved.then_some(keyboard),
             segments,
         );
+        if error.is_none() {
+            self.window.keyboard = keyboard;
+            self.did_accept_keyboard_overlap(keyboard);
+        }
         // The shell's bars take their room of the page as it is now placed.
         error = error.or(self.fit_bars());
         // The field being edited stays above the keyboard, or the frame

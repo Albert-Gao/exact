@@ -145,6 +145,7 @@ impl<D: DataSource> Presenter<D> {
             window_focuser: _,
             window_hider: _,
             window_closer: _,
+            window_fullscreen: _,
             portal: _,
             held: _,
             shortcut_keys: _,
@@ -246,6 +247,7 @@ impl<D: DataSource> Presenter<D> {
         self.read_ranges();
         self.give_clock();
         self.modules_replaced();
+        self.pictures_replaced();
         self.auth_replaced();
         self.opens_replaced();
         self.frame_partitions_asked();

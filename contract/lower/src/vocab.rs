@@ -25,6 +25,7 @@ pub fn accepts(prop: PropId) -> Option<&'static str> {
         PropId::ParagraphDirs => Some("ltr, rtl or auto, HTML's dir words: written, one word for every line; bound, one per source line in order, separated by white space, a line past the last word taking the last"),
         PropId::TransformDragAxis => Some("both (default: free two-axis pan and pinch), x, or y, on a transformDragFor target; on x or y, pinch is disabled, perpendicular pans yield before recognition, and transformgeometry is optional"),
         PropId::TransformDragBounds => Some("two CSS length-percentages `\"<min> <max>\"` (e.g. `\"0px 320px\"`, `\"-100% 0\"`, `\"0 calc(100% - 64px)\"`) on a transformDragFor target with transformDragAxis \"x\" or \"y\"; percentages resolve against the target's border box along the axis at hold begin"),
+        PropId::Decoding => Some("async (the default), sync (wait briefly on discrete-input reveals for small on-device stills; never lazy on web), or auto (HTML's hint on web; native hosts take it as async)"),
         _ => None,
     }
 }
@@ -177,6 +178,7 @@ pub const CONTEXTUAL: &[(&str, &str)] = &[
     ("end", "`progress` with `start`"),
     ("sandbox", "`iframe`"),
     ("src", "`iframe` or `video`"),
+    ("decoding", "`image`"),
     ("load", "`iframe`, `image` or a native module"),
     ("message", "`iframe`, `canvas` or a native module"),
     ("document", "`scroll`"),
@@ -184,6 +186,11 @@ pub const CONTEXTUAL: &[(&str, &str)] = &[
     (
         "historyswipe",
         "the navigation root (the first root, with `navigationKey`); a `HistorySwipeEvent` for each step of the history swipe macOS tracks, nothing on other hosts",
+    ),
+    // @ref LLP 1039 D11 — `nodes.rs` refuses it elsewhere.
+    (
+        "keyboardgeometrychange",
+        "the root `main`; a `KeyboardGeometryEvent(height: number)` after D9 commits the software keyboard's resting overlap",
     ),
     (
         "reachstart",
@@ -372,10 +379,30 @@ pub fn shorthand_rows(name: &str) -> &'static [StyleId] {
     crate::shorthands::rows(name)
 }
 
+const FLEX_ROWS: [StyleId; 3] = [StyleId::FlexGrow, StyleId::FlexShrink, StyleId::FlexBasis];
+const TOP_ROWS: [StyleId; 2] = [StyleId::Top, StyleId::AnchorTop];
+const BOTTOM_ROWS: [StyleId; 2] = [StyleId::Bottom, StyleId::AnchorBottom];
+
+/// All style rows an attribute can lower into, including `anchor_top` and
+/// `anchor_bottom` for literal popover `anchor()` queries on `top`/`bottom`.
+pub fn attr_rows(name: &str, a: &AttrTarget) -> &'static [StyleId] {
+    match (name, a) {
+        ("top", AttrTarget::Styles(_)) => &TOP_ROWS,
+        ("bottom", AttrTarget::Styles(_)) => &BOTTOM_ROWS,
+        (_, AttrTarget::Styles(rows)) => rows,
+        (_, AttrTarget::Flex) => &FLEX_ROWS,
+        (_, AttrTarget::Shorthand) => shorthand_rows(name),
+        _ => &[],
+    }
+}
+
 /// A row's keywords an author may write: an enum row's, less its `refused`
-/// (LLP 1043.000 §3 D1), or the size keywords a dimension row takes
-/// (LLP 1001.001 D2).
+/// (LLP 1043.000 §3 D1), the size keywords a dimension row takes
+/// (LLP 1001.001 D2), or the literal `anchor()` queries an anchor-inset row takes.
 pub fn authored_names(row: StyleId) -> Vec<&'static str> {
+    if row.codec() == StyleCodec::AnchorInset {
+        return vec!["anchor(top)", "anchor(center)", "anchor(bottom)"];
+    }
     let refused = row.refused_enum_names();
     row.enum_names()
         .iter()

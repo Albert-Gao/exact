@@ -410,7 +410,7 @@ pub fn attr_valued(name: &str, value: &contract_syntax::Expr) -> Option<AttrTarg
 /// none for a prop or a handler.
 pub fn rows(a: &contract_syntax::Attr) -> Vec<StyleId> {
     match attr_valued(&a.name, &a.value) {
-        Some(AttrTarget::Styles(ids)) => ids.to_vec(),
+        Some(AttrTarget::Styles(ids)) => crate::anchor_inset::rows_or(a, ids),
         Some(AttrTarget::Shorthand) => crate::shorthands::rows(&a.name).to_vec(),
         Some(AttrTarget::Flex) => vec![StyleId::FlexGrow, StyleId::FlexShrink, StyleId::FlexBasis],
         _ => Vec::new(),
@@ -555,6 +555,8 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "navigate" => AttrTarget::Handler("navigate"),
         // @ref LLP 1115.000 D5.5 — the history swipe the host tracks.
         "historyswipe" => AttrTarget::Handler("historyswipe"),
+        // @ref LLP 1039 D11 — the software keyboard's resting overlap on the root `main`.
+        "keyboardgeometrychange" => AttrTarget::Handler("keyboardgeometrychange"),
         // @ref LLP 1020.002 D2 — an iframe's guest, by the Navigation API's
         // event names (an iframe's `navigate=` is its guest's too).
         "currententrychange" => AttrTarget::Handler("currententrychange"),
@@ -581,7 +583,9 @@ pub fn attr(name: &str) -> Option<AttrTarget> {
         "surface" => AttrTarget::Surface, // the canvas's surface (LLP 1009 D3)
         // props (HTML and ARIA attribute names; `testId` is Exact's)
         "poster" | "autoplay" | "controls" | "loop" | "muted" => AttrTarget::Prop(p(name)),
-        "preload" | "playsinline" | "crossorigin" | "controlslist" => AttrTarget::Prop(p(name)),
+        "preload" | "playsinline" | "crossorigin" | "controlslist" | "decoding" => {
+            AttrTarget::Prop(p(name))
+        }
         "disablepictureinpicture" | "disableremoteplayback" => AttrTarget::Prop(p(name)),
         "volume" | "playbackRate" | "currentTime" | "paused" => AttrTarget::Prop(p(name)),
         "playbackVisibilityThreshold" => AttrTarget::Prop(p("playbackVisibilityThreshold")),
@@ -1456,7 +1460,10 @@ impl crate::Lowerer<'_> {
         let run =
             tag == "text" && parent_tag.is_some_and(crate::prose::text_container) && href.is_some();
         let block = tag == "link"
-            && self.profile != crate::Profile::Terminal
+            && match self.profile {
+                crate::Profile::Web | crate::Profile::Watch => true,
+                crate::Profile::Terminal => false,
+            }
             && !has("role")
             && !children.is_empty()
             && children.iter().all(words);

@@ -288,7 +288,11 @@ impl<D: DataSource> Presenter<D> {
     /// replacement was waiting, and so wants a turn.
     pub fn set_touching(&mut self, on: bool) -> bool {
         self.touching = on;
-        !on && self.replacement_pending().is_some()
+        let freed = !on && self.host.end_drag_layers();
+        if freed {
+            self.dirty = true;
+        }
+        freed || (!on && self.replacement_pending().is_some())
     }
 
     /// Record whether a native package holds warm OTA replacement (LLP 1030.003 D5).
@@ -502,6 +506,7 @@ impl<D: DataSource> Presenter<D> {
         let started = self.executor.let_go_started(|_| false);
         self.executor = self.host.executor_with(self.start_executor);
         self.host.runner_mut().uploads_started(&started);
+        self.images.reset();
         self.replaced();
         if self.display.new_session() {
             self.painted = false;
@@ -510,8 +515,6 @@ impl<D: DataSource> Presenter<D> {
         self.module = module;
         self.text = candidate_text.clone();
         self.brush.text = candidate_text;
-        self.images.reset();
-        self.packages_publish_to_images();
         self.restore_focus(kept);
         let e = self.after_commit();
         Ok(e)

@@ -10,6 +10,8 @@ use exact_kernel::{NodeKey, NodeType, PropId, ViewId};
 use exact_plan::EventKind;
 use exact_runner::{DataSource, Event};
 
+pub(super) type WindowFullscreen = Box<dyn Fn(bool) -> Result<(), String>>;
+
 /// An iframe's command: its name, arguments, frame and whether its commit carries an identified
 /// input's lineage.
 type FrameCommand = (
@@ -20,6 +22,8 @@ type FrameCommand = (
 );
 
 impl<D: DataSource> Presenter<D> {
+    pub(super) const COMMAND_DRAIN_PASSES: usize = 16;
+
     /// Close the carrier's window for a bare `close()`, without asking `beforeunload` again.
     pub fn set_window_closer(&mut self, close: impl Fn() + 'static) {
         self.window_closer = Some(Box::new(close));
@@ -38,20 +42,60 @@ impl<D: DataSource> Presenter<D> {
         self.window_hider = Some(Box::new(hide));
     }
 
+    /// Ask the session's window owner to enter or leave full screen.
+    pub fn set_window_fullscreen(&mut self, change: impl Fn(bool) -> Result<(), String> + 'static) {
+        self.window_fullscreen = Some(Box::new(change));
+    }
+
+    /// Declare a window whose owner has yet to implement the commands.
+    pub fn refuse_window_fullscreen(&mut self) {
+        self.set_window_fullscreen(|_| Err("not built on this host yet".into()));
+    }
+
     /// Run the last commits' commands (LLP 1005 §3): delivery belongs to the
     /// store (LLP 1030 D7); `setScheme` chooses this painter's `light-dark()`
     /// appearance (LLP 1034 D2); anything else is named.
-    pub fn run_commands(&mut self, mut data: impl FnMut() -> D) {
+    pub fn run_commands(&mut self, data: impl FnMut() -> D) {
+        self.run_turn_commands(data);
+    }
+
+    /// A command can unblock a timer whose handler issues more commands. A
+    /// hidden launch holds its document as long as passes keep making progress.
+    pub fn settle_hidden_turn(
+        &mut self,
+        now: f64,
+        data: impl Fn() -> D,
+        mut record: impl FnMut(Option<String>),
+    ) -> bool {
+        let revision = |p: &Self| {
+            let runner = p.host.runner();
+            (runner.generation(), runner.work_revision())
+        };
+        for _ in 0..Self::COMMAND_DRAIN_PASSES {
+            let before = revision(self);
+            let (error, timer_yielded) = self.advance_yielding(now);
+            record(error);
+            let (error, idle_yielded) = self.admit_idle_timer_yielding(now);
+            record(error);
+            let ran_commands = self.run_turn_commands(&data);
+            if !timer_yielded && !idle_yielded && !ran_commands && revision(self) == before {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn run_turn_commands(&mut self, mut data: impl FnMut() -> D) -> bool {
         // Every loop runs this each turn, and a reader's shell is served
         // before its first: whether a shell keeps the screen on is known.
         self.wakelock_unavailable();
         self.orientation_unavailable();
         self.package_turn();
-        self.run_queued_commands();
+        let ran_commands = self.run_queued_commands();
         self.resume_reload();
         if self.update_ready() && !self.activation_deferred() {
             let Some(Waiting::Update { explicit, .. }) = self.waiting.take() else {
-                return;
+                return ran_commands;
             };
             let waits = |hold| {
                 Some(Waiting::Update {
@@ -67,6 +111,7 @@ impl<D: DataSource> Presenter<D> {
                 Err(e) => eprintln!("exact update: activate: {e}"),
             }
         }
+        ran_commands
     }
 
     /// The packages' part of a turn: the pads' effects due by now start or
@@ -99,9 +144,11 @@ impl<D: DataSource> Presenter<D> {
 
     /// [`Presenter::run_commands`] but for activating a staged update, which
     /// waits for the next full run: it needs a data source.
-    pub(super) fn run_queued_commands(&mut self) {
+    pub(super) fn run_queued_commands(&mut self) -> bool {
         let (mut floats, mut frames) = (Vec::new(), Vec::new());
-        for c in std::mem::take(&mut self.commands) {
+        let commands = std::mem::take(&mut self.commands);
+        let ran_commands = !commands.is_empty();
+        for c in commands {
             let lineage = c.lineage;
             self.issued(lineage, |p| p.run_command(c, &mut floats, &mut frames));
         }
@@ -117,6 +164,7 @@ impl<D: DataSource> Presenter<D> {
             p.drain_field_select_tasks();
             p.dispatch_toggles();
         });
+        ran_commands
     }
 
     /// Run `f`, a command's work, so that what the command dispatches keeps the issuing commit's
@@ -250,6 +298,16 @@ impl<D: DataSource> Presenter<D> {
             // The shell's clipboard, and its browser, mail app and dialer.
             "copyText" if self.clipboard.is_some() || self.has_shell() => self.copy_text(&c.args),
             "openURL" if self.has_shell() || self.url_opener.is_some() => self.open_url(&c.args),
+            name @ ("requestFullscreen" | "exitFullscreen") if c.args.is_empty() => {
+                let result = if let Some(change) = &self.window_fullscreen {
+                    change(name == "requestFullscreen")
+                } else {
+                    Err("this host has no window".into())
+                };
+                if let Err(reason) = result {
+                    self.host.log(format!("{name} refused: {reason}"));
+                }
+            }
             // A reader's players take them (LLP 1042.001 §5, piece 4).
             name @ ("fastSeek" | "load" | "requestFullscreen") if cfg!(target_os = "android") => {
                 self.media_command(name, &c.args)
@@ -294,12 +352,12 @@ impl<D: DataSource> Presenter<D> {
                     floats.push((id.to_owned(), reason, c.lineage));
                 }
             }
-            // A window that fades or leaves full screen is the Mac's so far (LLP 1069.010).
+            // A window that fades is the Mac's (LLP 1069.010).
             "panel" => self.host.log("panel unsupported: route panels are available on macOS only"),
             name @ ("setBounds" | "setAspectRatio" | "setWindowAlwaysOnTop" | "setWindowIgnoreMouseEvents") => self.host.log(format!("{name} refused: supported on macOS only")),
-            name @ ("exitFullscreen" | "setWindowOpacity") => self
+            "setWindowOpacity" => self
                 .host
-                .log(format!("{name} refused: the window's full screen and opacity are on the Mac host only")),
+                .log("setWindowOpacity refused: the window's opacity is on the Mac host only"),
             // A window put away with the app still running is a desktop host's
             // (`set_window_hider`, LLP 1133.025 D4).
             "hideWindow" => self.host.log(

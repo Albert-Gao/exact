@@ -65,28 +65,10 @@ pub fn roster(manifest: &Manifest) -> Result<ModuleRoster<'_>, String> {
         if rows.iter().any(|(t, _)| *t == tag) {
             return Err(error(&format!("duplicate tag `{tag}`")));
         }
-        let hosts = if let Some(list) = item.get("hosts") {
-            let list = list
-                .as_array()
-                .filter(|l| !l.is_empty())
-                .ok_or_else(|| error("hosts needs at least one platform"))?;
-            Some(
-                list.iter()
-                    .map(|p| {
-                        p.as_str()
-                            .filter(|p| HATCH_PLATFORMS.contains(p))
-                            .ok_or_else(|| {
-                                error(&format!(
-                                    "unknown host {p}. Choose from {}",
-                                    HATCH_PLATFORMS.join(", ")
-                                ))
-                            })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
-        } else {
-            None
-        };
+        let hosts = item
+            .get("hosts")
+            .map(|l| crate::manifest::host_list(l, &HATCH_PLATFORMS, true, false, &error("hosts")))
+            .transpose()?;
         rows.push((tag, hosts));
     }
     Ok(ModuleRoster(rows))
@@ -783,24 +765,11 @@ fn hatch_table(manifest: &Manifest) -> Result<Vec<HatchRow>, String> {
                     "app.json `hatches`: \"{word}\" is not a word: a lowercase letter followed by lowercase letters, digits or `-` (LLP 1075.003 Q2)"
                 ));
             }
-            let listed = on.as_array().ok_or_else(|| {
-                format!("app.json `hatches`: `{word}` names its platforms as a list, as [\"ios\", \"web\"]")
-            })?;
-            let mut platforms = Vec::new();
-            for p in listed {
-                match p.as_str() {
-                    Some(p) if platforms.iter().any(|had| had == p) => {
-                        return Err(format!("app.json `hatches`: `{word}` lists `{p}` twice"))
-                    }
-                    Some(p) if HATCH_PLATFORMS.contains(&p) => platforms.push(p.to_owned()),
-                    _ => {
-                        return Err(format!(
-                            "app.json `hatches`: `{word}` names {p}, which is not a platform ({})",
-                            HATCH_PLATFORMS.join(", ")
-                        ))
-                    }
-                }
-            }
+            let label = format!("app.json `hatches`: `{word}`");
+            let platforms = crate::manifest::host_list(on, &HATCH_PLATFORMS, false, true, &label)?
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
             Ok((word.clone(), Some(platforms)))
         })
         .collect()
@@ -867,21 +836,26 @@ fn words(manifest: &Manifest, kind: &Words) -> Result<Vec<String>, String> {
 
 /// Every module tag, `data-` word and `hatch` word in `file` against what the
 /// app at `app_root` declares; the package views the file places, for the
-/// plan's `views` table.
+/// plan's `views` table. Lowering uses the authored data names directly, so
+/// undeclared words do not block access to the package view declarations.
 pub(super) fn check(
     file: &File,
     app_root: &Path,
     profile: contract_lower::Profile,
+    sources: &crate::sources::Sources,
+    undeclared: &mut Vec<CompileError>,
 ) -> Result<Vec<PackageView>, Vec<CompileError>> {
     let (views, mut errors) = match check_modules(file, app_root, profile) {
         Ok(views) => (views, Vec::new()),
         Err(errors) => (Vec::new(), errors),
     };
-    errors.extend(check_words(
-        contract_lower::data_words(file),
-        app_root,
-        &Words::DATA,
-    ));
+    for error in check_words(contract_lower::data_words(file), app_root, &Words::DATA) {
+        if error.id == Words::DATA.refusal {
+            undeclared.push(sources.resolve(error));
+        } else {
+            errors.push(error);
+        }
+    }
     errors.extend(check_words(
         contract_lower::hatch_words(file),
         app_root,
@@ -890,7 +864,10 @@ pub(super) fn check(
     if errors.is_empty() {
         Ok(views)
     } else {
-        Err(errors)
+        Err(errors
+            .into_iter()
+            .map(|error| sources.resolve(error))
+            .collect())
     }
 }
 
@@ -1030,9 +1007,12 @@ fn check_modules(
         })
         .collect();
     if roster.0.iter().any(|(_, hosts)| hosts.is_some()) {
-        let other = matches!(profile, contract_lower::Profile::Terminal)
-            || app_root.join("terminal.contract").is_file()
-            || manifest.json.get("watch").is_some();
+        let other = match profile {
+            contract_lower::Profile::Terminal | contract_lower::Profile::Watch => true,
+            contract_lower::Profile::Web => {
+                app_root.join("terminal.contract").is_file() || manifest.json.get("watch").is_some()
+            }
+        };
         check_platforms(
             file,
             &roster,

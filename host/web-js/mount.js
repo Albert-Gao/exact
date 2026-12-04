@@ -27,6 +27,7 @@ import {
   Store,
   After,
   Paint,
+  Hooks,
   presentArm,
   presentRows,
   Why,
@@ -82,17 +83,13 @@ export function adoptRow(w, f) {
   w.$n = undefined;
   return unadopted(f);
 }
-/** A `head` (LLP 1048.003 D1): its node, as the kernel keeps it, an inert
- * element in the tree, and its fields, the page's while it is the innermost
- * active head (document.js, as runner/src/head.rs). */
+/** A `head` (LLP 1048.003 D1): its node, which the kernel keeps in the tree, and its fields, the page's while it is
+ * the innermost active head (document.js, as runner/src/head.rs). The node is an empty comment, as a region's anchor
+ * is: an element there would be a child to every rule of the page's sheet that counts children. Adopting, it is the
+ * comment the page serves at the head's place. */
 export function hd(p, fields) {
-  // Adopting, the head's node is the `template` the page serves in its place; a page without one gets it here.
-  const served = Adopt && at(p)?.localName === 'template' ? at(p) : null,
-    t = served ?? document.createElement('template');
+  const t = Adopt ? mark(p) : p.appendChild(document.createComment(''));
   t.$exactTree = true;
-  if (served) p.$n = t.nextSibling;
-  else if (Adopt) p.insertBefore(t, at(p));
-  else p.append(t);
   onEnd(head(t, fields, effect, After));
 }
 function range(p) {
@@ -117,9 +114,14 @@ function clear(a, b) {
     n = m;
   }
 }
-function build(b, f, own) {
+function fragment(parent) {
   const frag = document.createDocumentFragment();
-  frag.$listOwner = listOwner(b.parentNode);
+  frag.$listOwner = listOwner(parent);
+  frag.$parent = parent;
+  return frag;
+}
+function build(b, f, own) {
+  const frag = fragment(b.parentNode);
   const s = scope(() => f(frag), own);
   b.before(frag);
   Paint?.list(b.parentNode);
@@ -167,8 +169,7 @@ function finishTaskScopes() {
   }
 }
 function preparedView(view, own, parent) {
-  const frag = document.createDocumentFragment();
-  frag.$listOwner = listOwner(parent);
+  const frag = fragment(parent);
   const s = view ? scope(() => view(frag), own, true) : null;
   return { frag, s, used: false };
 }
@@ -221,13 +222,16 @@ function armRegion(p, subject, a0, a1, matched, sh) {
         next.made.used = true;
         s = next.made.s;
         pending.delete(want);
+        const resync = Hooks.virtualListsIn?.(next.made.frag);
         b.before(next.made.frag);
+        resync?.();
         mounted(s);
         Paint?.list(b.parentNode);
       } else {
         const view = viewFor(want);
         s = view ? build(b, view, own) : null;
       }
+      Hooks.virtualRowChanged?.(b.parentNode);
       currentScope();
     });
   }).$r = () => ({ a, b, arm, s, matched, bound, a0, a1, subject, ready, sh });
@@ -355,8 +359,7 @@ export function each(p, list, key, row, pure, _region, sh) {
           }
         } else {
           r = { k, item: sig(item), index: sig(i) };
-          const frag = document.createDocumentFragment();
-          frag.$listOwner = listOwner(parent);
+          const frag = fragment(parent);
           r.s = scope(() => row(frag, r.item, r.index, r.k), own, !!PrepareTasks);
           if (PrepareTasks) {
             pending.set(k, r);
@@ -433,7 +436,9 @@ export function each(p, list, key, row, pure, _region, sh) {
           batchScopes = null;
         const flush = () => {
           if (batch) {
+            const resync = batchScopes ? Hooks.virtualListsIn?.(batch) : null;
             parent.insertBefore(batch, anchor);
+            resync?.();
             if (batchScopes) for (let j = batchScopes.length - 1; j >= 0; j--) mounted(batchScopes[j]);
             anchor = first;
             batch = null;
@@ -470,6 +475,7 @@ export function each(p, list, key, row, pure, _region, sh) {
       }
       rows = next;
       Paint?.list(parent);
+      if (b) Hooks.virtualRowChanged?.(parent);
       b ??= mark(p);
     });
   }).$r = () => ({ a, b, rows, order, pure, list, key, prepared: prepared !== prepare ? prepared : null, sh, lazy: !!waiting?.size }); // for shared.js
@@ -522,8 +528,7 @@ function adoptLazy(x, nodes = []) {
     if (!(e instanceof Mismatch)) throw e;
     say(`each: a row built afresh: ${e.message}`);
     Adopt = false;
-    const frag = document.createDocumentFragment();
-    frag.$listOwner = listOwner(p);
+    const frag = fragment(p);
     r.s = scope(() => row(frag, r.item, r.index, r.k), own);
     if (frag.childNodes.length === 1 && frag.firstChild.nodeType === 1) r.start = r.end = frag.firstChild;
     else {
@@ -635,7 +640,7 @@ export function mount(f) {
   // rendered at another location or without its named answers.
   if (checkpoint().afresh || (!Documents && document.querySelector('script[type="application/vnd.exact.checkpoint"]')))
     root.textContent = '';
-  Adopt = !!(checkpoint().kept && root.firstElementChild);
+  Adopt = !!(checkpoint().kept && root.firstChild);
   // Elapsed time continues from where a render's clock stopped.
   start = clock.start = performance.now() - clock.now;
   const adopting = Adopt;

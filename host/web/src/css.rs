@@ -73,7 +73,7 @@ pub(crate) fn css_text_in(
             {
                 (*unit, *n)
             }
-            LengthSpec::Scaled(..) => return false,
+            LengthSpec::Scaled(..) | LengthSpec::Translate(..) => return false,
         };
         match unit {
             Unit::Rem => {
@@ -658,6 +658,22 @@ pub(crate) fn css_text_in(
                     sign
                 );
             }
+            (StyleId::AnchorTop | StyleId::AnchorBottom, RowValue::AnchorInset(r)) => {
+                let plain = if id == StyleId::AnchorTop {
+                    StyleId::Top
+                } else {
+                    StyleId::Bottom
+                };
+                if style.mask.has(id) {
+                    property(&mut out, id);
+                    out.push(':');
+                    out.push_str(r.css());
+                    out.push(';');
+                } else if !style.mask.has(plain) {
+                    property(&mut out, id);
+                    out.push_str(":unset;");
+                }
+            }
             _ if lowered(id, &value) => {
                 match unsaid_side(style, id) {
                     Some(logical) => out.push_str(logical),
@@ -674,6 +690,11 @@ pub(crate) fn css_text_in(
                 reason: "no CSS lowering for this row's codec",
             }),
         }
+    }
+    if exact_kernel::position_try::anchor::uses_anchor(style) {
+        out.push_str("position-anchor:auto;");
+    } else if style.written.has(StyleId::AnchorTop) || style.written.has(StyleId::AnchorBottom) {
+        out.push_str("position-anchor:unset;");
     }
     press::write_timing(&mut out, style, bound_press);
     (out, skipped)
@@ -766,20 +787,15 @@ pub fn press_keyframes_css(text: &str) -> String {
                 );
             }
         } else if let Some(value) = declaration.strip_prefix("translate:") {
-            let Some((px, pct)) =
-                exact_kernel::style::space::translate(value.trim_end_matches(';'))
+            let Ok(translation) =
+                exact_kernel::style::space::translation(value.trim_end_matches(';'), false)
             else {
                 continue;
             };
             for (name, px, pct) in [
-                ("x", px.x, pct.x),
-                ("y", px.y, pct.y),
-                (
-                    "z",
-                    exact_kernel::style::space::translate_z(value.trim_end_matches(';'))
-                        .unwrap_or(0.0),
-                    0.0,
-                ),
+                ("x", translation.px.x, translation.percent.x),
+                ("y", translation.px.y, translation.percent.y),
+                ("z", translation.z, 0.0),
             ] {
                 push_text!(&mut out, "--exact-translate-{}:", name);
                 translate_axis(&mut out, px, pct);
@@ -1004,6 +1020,8 @@ fn spell_property(out: &mut String, id: StyleId) {
         StyleId::TextStrokeColor => return out.push_str("-webkit-text-stroke-color"),
         // @ref LLP 1019 D12 — WebKit's and Chromium's name.
         StyleId::FontSmoothing => return out.push_str("-webkit-font-smoothing"),
+        StyleId::AnchorTop => return out.push_str("top"),
+        StyleId::AnchorBottom => return out.push_str("bottom"),
         id => id.name(),
     };
     for (prefix, suffix) in [
@@ -1077,6 +1095,7 @@ fn declared(out: &mut String, id: StyleId, value: &RowValue<'_>) {
         RowValue::AspectRatio(r) => out.push_str(&r.css()),
         RowValue::AspectFit(r) => out.push_str(&r.css()),
         RowValue::PositionTryFallbacks(r) => out.push_str(&r.css()),
+        RowValue::AnchorInset(r) => out.push_str(r.css()),
         RowValue::DragTimeline(d) => out.push_str(&d.css()),
         RowValue::AnimationTimeline(t) => out.push_str(&t.css()),
         RowValue::AnimationRange(r) => out.push_str(&r.css()),

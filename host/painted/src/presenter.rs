@@ -12,8 +12,7 @@
 //! the point that can take its dominant axis, else to the page.
 use crate::gpu::Gpu;
 use crate::host::{Host, HostError, PlanBytes};
-use crate::image::AssetResolver;
-use crate::image::{Assets, Images};
+use crate::image::{AssetResolver, Assets, Images};
 use crate::paint::{
     content_size, effective_overflow, Backend, Frame, PaintedBox, Painter, Rect4, Scene,
 };
@@ -217,15 +216,10 @@ pub use requests::android::attach as attach_android_module;
 pub use requests::{AgentTurn, Handed, Haptic, Pick, Request};
 pub use scrollers::{Scroller, Under, PAGE};
 pub use stage::SHEET_HANDLE;
-pub(crate) use stage::{sheet_handle, sheet_span};
+pub(crate) use stage::{sheet_full_size, sheet_handle, sheet_span};
 pub use window::{Chrome, Window};
 
-#[derive(PartialEq, Eq)]
-enum PaintHit {
-    Published,
-    Current,
-    ScrollbarCover,
-}
+use addressed_tap::PaintHit;
 
 /// The presenter: one host, its painter, and the host state.
 pub struct Presenter<D: DataSource> {
@@ -243,7 +237,7 @@ pub struct Presenter<D: DataSource> {
     /// The snap geometry each scroller last had a chance to settle in.
     snap_layout: snap::Layouts,
     /// The display's clock while it owns time, given to every host (`clock.rs`)
-    live_clock: Option<clock::Wall>,
+    live_clock: clock::LiveClock,
     /// Pictures reach a display whose presents the host hears (`present.rs`).
     presents: bool,
     native_timers: bool,
@@ -338,6 +332,7 @@ pub struct Presenter<D: DataSource> {
     window_closer: Option<Box<dyn Fn()>>,
     window_focuser: Option<Box<dyn Fn()>>,
     window_hider: Option<Box<dyn Fn()>>,
+    window_fullscreen: Option<commands::WindowFullscreen>,
     /// The desktop portal's answers to document pickers (`portal.rs`).
     pub(crate) portal: crate::portal::Inbox,
     /// The modifier keys held, each side a bit (Shift, Control, Alt, Meta,
@@ -716,6 +711,7 @@ impl<D: DataSource> Presenter<D> {
             window_closer: None,
             window_focuser: None,
             window_hider: None,
+            window_fullscreen: None,
             portal: Default::default(),
             held: 0,
             shortcut_keys: Default::default(),
@@ -748,7 +744,7 @@ impl<D: DataSource> Presenter<D> {
             image_paint_pending: false,
             deferred_collections: None,
             media: Default::default(),
-            live_clock: None,
+            live_clock: Default::default(),
             presents: false,
             native_timers: false,
             timers_hidden: false,
@@ -763,7 +759,7 @@ impl<D: DataSource> Presenter<D> {
             window: Default::default(),
             reader: Default::default(),
             colors: Default::default(),
-            requests: Default::default(),
+            requests: requests::State::new(),
             hosted: Default::default(),
             top: Default::default(),
             alerts: Vec::new(),
@@ -945,16 +941,7 @@ impl<D: DataSource> Presenter<D> {
         if error.is_some() {
             return error;
         }
-        let geometry_changed = self.viewport != (width, height);
-        self.field_reveal |= geometry_changed;
-        self.dirty |= geometry_changed;
-        self.viewport = (width, height);
-        crate::desktop::surface(self.viewport, self.brush.scale, self.pointer);
-        self.images.fit(self.viewport, self.brush.scale);
-        if geometry_changed {
-            self.collection.advance_all();
-        }
-        self.after_commit()
+        self.finish_resize(width, height)
     }
 
     /// After anything that may have committed: images follow the tree,
@@ -996,6 +983,7 @@ impl<D: DataSource> Presenter<D> {
         }
         self.restore_scroll_anchors();
         self.alert_sync();
+        self.sync_painted_select();
         // What the commit asked the host to run goes to the executor (LLP
         // 1016 D2); the reply comes back through `pump`. Its commands wait
         // for the loop (`run_commands`).
@@ -1362,7 +1350,7 @@ impl<D: DataSource> Presenter<D> {
             .iter()
             .rev()
             .filter(|b| {
-                self.alert_allows(b.id)
+                (mode == PaintHit::PublishedAll || self.alert_allows(b.id))
                     && !self.host.flying(b.id)
                     && (b.contains(x, y)
                         && crate::paint::hits(self.host.kernel(), b, x, y)

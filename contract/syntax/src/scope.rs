@@ -250,6 +250,7 @@ fn walk(file: &mut File, scope: &Scope, seen: Option<&mut Seen>) -> Result<(), S
         // The theme's names are the app's, as roles are (LLP 1095 D4).
         theme: _,
         design: _,
+        design_searched: _,
         package_designs: _,
         library: _,
         library_packages: _,
@@ -353,6 +354,16 @@ fn walk(file: &mut File, scope: &Scope, seen: Option<&mut Seen>) -> Result<(), S
                     ..
                 } => r.expr(value)?,
                 Step::Perf { steps, .. } => rewrite_test_steps(r, steps)?,
+                Step::Drag { during, path, .. } => {
+                    for op in during
+                        .iter_mut()
+                        .chain(path.iter_mut().flat_map(|leg| &mut leg.during))
+                    {
+                        if let crate::DuringOp::Expect(step) = op {
+                            rewrite_test_steps(r, std::slice::from_mut(step.as_mut()))?;
+                        }
+                    }
+                }
                 _ => {}
             }
         }

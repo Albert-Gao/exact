@@ -237,7 +237,7 @@ impl<D: DataSource> Presenter<D> {
     /// The commands a handler's commits issue, run as the web runs them,
     /// at once, and theirs in turn; 16 rounds bound a handler that loops.
     pub(super) fn run_commands_now(&mut self) {
-        for _ in 0..16 {
+        for _ in 0..Self::COMMAND_DRAIN_PASSES {
             self.run_queued_commands();
             if self.commands.is_empty() {
                 break;
@@ -764,6 +764,12 @@ impl<D: DataSource> Presenter<D> {
         // A held Select chooses nothing in a surface it opened either
         // (LLP 1115.001.003 D3).
         if repeat && code == "Select" && self.page_inert() {
+            return;
+        }
+        if self.back_key(name) && self.live_select_list_owner().is_some() {
+            if !repeat {
+                self.close_menu();
+            }
             return;
         }
         // An open select's menu or native shape surface takes every key.
