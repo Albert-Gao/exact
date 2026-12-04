@@ -733,6 +733,40 @@ test('the home page agent pill is a single button with distinct hover, pressed a
   });
 });
 
+test('the home page agent pill adapts its radius and layout cleanly on narrow viewports without overflow', async () => {
+  for (const [width, height, expectedRadius, maxHeight] of [
+    [1440, 900, '9999px', 48],
+    [640, 844, '9999px', 48],
+    [560, 844, '16px', 60],
+    [430, 932, '16px', 60],
+    [390, 844, '16px', 76],
+    [320, 568, '16px', 76],
+  ]) await withPage({ viewport: { width, height } }, async page => {
+    await visit(page, '/');
+    const layout = await page.evaluate(() => {
+      const pill = document.querySelector('[data-testid="agent-pill"]');
+      const main = document.querySelector('[data-testid="page"]');
+      const rect = pill.getBoundingClientRect();
+      const mainRect = main.getBoundingClientRect();
+      const kids = [...pill.children].map(c => c.getBoundingClientRect());
+      return {
+        overflowX: document.documentElement.scrollWidth > window.innerWidth,
+        radius: getComputedStyle(pill).borderRadius,
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        mainWidth: Math.round(mainRect.width),
+        withinMain: rect.left >= mainRect.left - 0.5 && rect.right <= mainRect.right + 0.5,
+        kidsWithinPill: kids.every(k => k.left >= rect.left - 0.5 && k.right <= rect.right + 0.5 && k.top >= rect.top - 0.5 && k.bottom <= rect.bottom + 0.5),
+      };
+    });
+    expect([width, layout.overflowX, layout.radius, layout.withinMain, layout.kidsWithinPill]).toEqual([
+      width, false, expectedRadius, true, true,
+    ]);
+    expect(layout.height).toBeLessThanOrEqual(maxHeight);
+    if (width === 560) expect(layout.width).toBeLessThan(layout.mainWidth - 80);
+  });
+});
+
 test('without JavaScript the setup prompt links to the home page\'s Markdown, which holds all of it', () => withPage({ javaScriptEnabled: false }, async page => {
   await visit(page, '/', false);
   const opened = page.context().waitForEvent('page');
