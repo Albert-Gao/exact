@@ -166,7 +166,6 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
                 presenter?.session?.rasters?.affected(under: self)
                 presenter?.session?.rasters?.destinationsChanged(under: self)
             }
-            if scrollView != nil { presenter?.keyboardToolbars.backendChanged() }
         }
     }
     package var handlers: Set<String> = [] {
@@ -344,7 +343,6 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
         didSet {
             if scrollView == nil { presenter?.scrollers.remove(id) }
             else { presenter?.scrollers.insert(id) }
-            if scroll !== oldValue && extras?.nativeScrollView == nil { presenter?.keyboardToolbars.backendChanged() }
         }
     }
     package var placementHidden: Bool {

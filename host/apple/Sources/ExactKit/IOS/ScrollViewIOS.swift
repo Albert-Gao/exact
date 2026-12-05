@@ -843,7 +843,6 @@ extension NodeView {
         updateRefresh()
         applyAffordances()
         presenter?.navigation.scrollBackendChanged(self)
-        presenter?.keyboardToolbars.backendChanged()
         #if os(iOS)
         writeKeptTerms() // the backend set up, native or the plain one the node falls back to
         #endif

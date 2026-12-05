@@ -1250,7 +1250,6 @@ package final class Presenter {
         if #available(iOS 27.1, *) { arrangements.sync() }
         owners.writeScrollers() // and what the batch's later passes asked for
         #endif
-        keyboardToolbars.finishBackendChange()
         afterBatch { [weak self] in
             guard let self else { return }
             syncAccessibility(changed: named.union(ariaMoved), disabledRoots: disabledRoots); presentTips()
