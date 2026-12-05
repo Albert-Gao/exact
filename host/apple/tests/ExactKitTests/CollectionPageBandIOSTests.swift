@@ -140,7 +140,9 @@ final class CollectionPageBandIOSTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).offset, -140)
     }
 
-    func testARowListWithNoReachCountsThePageBandAsPortAcross() throws {
+    /// A row list's reach across its axis, into a top band, is neither port nor padding, as a vertical list's side reach
+    /// is (`testAVerticalListsSideReachIsNeitherPortNorPadding`): its port across is its box, and the band is an inset.
+    func testARowListsReachAcrossIsNeitherPortNorPadding() throws {
         let p = Presenter()
         p.viewport.frame = CGRect(x: 0, y: 0, width: 300, height: 200)
         defer { p.reset() }
@@ -158,9 +160,8 @@ final class CollectionPageBandIOSTests: XCTestCase {
         XCTAssertEqual(p.listHost.entries[1]?.snapshot.horizontal, true)
         reachBand(node, UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
         XCTAssertEqual(scroll.adjustedContentInset.top, 60, "the band's inset")
-        // With no reach the band is port across and no inset of the batch's, as for a vertical list
-        XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).portCross, 260)
-        XCTAssertEqual(p.listHost.portInsets(1)?.first, 0)
+        XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).portCross, 200, "the reached frame less the band: the box")
+        XCTAssertEqual(p.listHost.portInsets(1)?.first, 60)
     }
 
     func testARowListDrawsThroughItsSideReachAndAddsNoRangeForIt() throws {
@@ -389,12 +390,15 @@ final class CollectionPageBandIOSTests: XCTestCase {
     /// `node`'s reach into a band `reach` deep, with the inset D14's writer gives it for that band, its CSS `scrollTop`
     /// kept (LLP 1123 D13, D14): the scroll view's frame grows into the band and its content stays where layout put it.
     private func reachBand(_ node: NodeView, _ reach: UIEdgeInsets) {
-        guard let sv = node.scrollView else { return XCTFail("the list has a scroll view") }
+        guard let sv = node.scrollView, let lists = node.presenter?.collections else { return XCTFail("the list has a scroll view") }
         let old = node.reach
         node.setReach(reach)
+        // The writer's move of the port, as `reachScroll` marks its own
+        let mark = lists.portMark(node.id)
         sv.contentInset.top += reach.top - old.top
         sv.contentInset.bottom += reach.bottom - old.bottom
         sv.contentOffset.y -= reach.top - old.top
+        if let mark { lists.portMoved(node.id, since: mark) }
     }
 
     /// A list in a 300 by 200 box, `axis` "x" for a row list, given `reach` and the insets and offset D14's writer

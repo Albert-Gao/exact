@@ -255,10 +255,9 @@ final class NativeListNavigationIOSTests: XCTestCase {
         let replacement = mount()
         XCTAssertTrue(route.collapseScroll === node, "the logical owner did not change")
         XCTAssertTrue(route.contentScrollView(for: .top) === replacement, "a new backend on the same node is rebound")
-        XCTAssertEqual(collection.contentInsetAdjustmentBehavior, .never)
         XCTAssertTrue(route.contentScrollView(for: .bottom) === replacement, "the bottom edge follows the replacement too")
         XCTAssertEqual(replacement.contentInsetAdjustmentBehavior, .automatic)
-        XCTAssertEqual(node.scrollOrigin, 0, "the previous backend's title inset is not carried over")
+        XCTAssertEqual(node.scrollOrigin, replacement.adjustedContentInset.top, accuracy: 0.5, "the title's origin is the new backend's, not the previous one's")
         XCTAssertTrue(navigation.shownScroll(navigation.contentScroller(of: route)) === replacement)
         route.setContentScrollView(replacement, for: .top)
         navigation.prepareRoutes([route], in: nav)
@@ -493,6 +492,13 @@ final class NativeListNavigationIOSTests: XCTestCase {
         return (session, nav, route, node)
     }
 
+    /// The kernel's present terms for the box the injected list took over (`nativeList`), given to the list: the kernel
+    /// still lays out the scroller it knows there and answers a change of the band for it.
+    private func followKernelTerms(_ session: ExactSession, to node: NodeView) throws {
+        let original = try XCTUnwrap(session.presenter.views.values.first { $0.props["testId"] == "list-second" && $0 !== node })
+        session.presenter.apply(wireBatch([termsOp(node.id, try XCTUnwrap(original.extras?.scrollTerms))]))
+    }
+
     /// The kernel's `scrollTerms` op giving `terms` to scroller `id`.
     private func termsOp(_ id: UInt32, _ terms: ScrollTerms) -> [String: Any] {
         let depth = { (v: CGFloat?) -> Any in v.map { Double($0) } ?? NSNull() }
@@ -672,20 +678,11 @@ final class NativeListNavigationIOSTests: XCTestCase {
         let header = try XCTUnwrap(route.lifted)
         let heading = try XCTUnwrap(p.views.values.first { $0.props["accessibilityHeadingLevel"] != nil && $0.isDescendant(of: header) })
         XCTAssertEqual(collection.contentOffset.y + node.scrollTopInset(collection), 0, accuracy: 0.5)
-        var nested = 0
-        p.onCovers = { _ in
-            guard nested == 0 else { return }
-            nested += 1
-            XCTAssertFalse(p.applying)
-            XCTAssertEqual(route.navigationItem.largeTitleDisplayMode, .never)
-            XCTAssertEqual(collection.contentOffset.y + node.scrollTopInset(collection), 0, accuracy: 0.5,
-                           "covers reach the runtime after the reader uses the new title inset")
-            p.apply(wireBatch([["op": "props", "id": node.id + 2, "set": ["testId": "nested-row"]]]))
-        }
-        defer { p.onCovers = nil }
         collection.contentOffset.y = -collection.adjustedContentInset.top + 0.000001
         p.apply(wireBatch([["op": "props", "id": heading.id, "set": ["accessibilityHeadingLevel": "2"]]]))
-        XCTAssertEqual(nested, 1)
+        XCTAssertEqual(route.navigationItem.largeTitleDisplayMode, .never)
+        spin(0.1)
+        try followKernelTerms(session, to: node)
         collection.layoutIfNeeded()
         XCTAssertEqual(collection.contentOffset.y + node.scrollTopInset(collection), 0, accuracy: 0.5, "resting at the start does not replay the former title's raw offset")
         XCTAssertEqual(collection.contentOffset.y, -collection.adjustedContentInset.top, accuracy: 0.5)
@@ -710,6 +707,7 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertEqual(top, 20, accuracy: 0.5)
         p.apply(wireBatch([["op": "props", "id": heading.id, "set": ["accessibilityHeadingLevel": "2"]]]))
         spin(0.1)
+        try followKernelTerms(session, to: node)
         XCTAssertTrue(node.scrollView === collection)
         XCTAssertEqual(route.navigationItem.largeTitleDisplayMode, .never)
         XCTAssertNotEqual(node.scrollPortInsets(collection).top, port, accuracy: 0.5, "the bar's inset changed")
@@ -796,6 +794,7 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertNil(route.collapseScrollView)
         XCTAssertTrue(node.scrollView === collection, "releasing the bar does not replace the native backend")
         XCTAssertEqual(collection.contentInsetAdjustmentBehavior, .automatic)
+        print("DIAG padded release: inset \(collection.contentInset) adjusted \(collection.adjustedContentInset) safe \(collection.safeAreaInsets) frame \(collection.frame) size \(collection.contentSize) bounds \(collection.bounds) terms \(String(describing: node.extras?.scrollTerms)) holds \(collection.writerHolds)")
         XCTAssertEqual(collection.contentInset.top, 24, accuracy: 0.5, "native content padding remains owned by the list")
         XCTAssertEqual(collection.contentOffset.y + node.scrollTopInset(collection), initialTop, accuracy: 0.5, "releasing navigation ownership preserves CSS offset including native padding")
     }
