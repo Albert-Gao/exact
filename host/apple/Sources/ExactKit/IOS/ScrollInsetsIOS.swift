@@ -424,6 +424,15 @@ extension NodeView {
         return wrote
     }
 
+    /// Whether the batch has yet to write it a reach other than the one it has. Its box can already stand where that
+    /// reach was laid out for, so its scroll view waits for the write (`writeTerms`) to place it with both, as one value
+    /// (LLP 1123, the insets model's "Frames"): placed by the new box and the old reach, it would take a frame no
+    /// layout gave it.
+    package var reachOwed: Bool {
+        guard let terms = extras?.scrollTerms, presenter?.owners.owes(id) == true else { return false }
+        return !reachGiven || ScrollInsetsIOS.edgeInsets(terms.reach) != reach
+    }
+
     /// Writes the terms its node kept to the scroll view it now has, with the batch's other scrollers: a new backend
     /// reaches as the old one did, without new terms, and one that enters a window writes the insets the writer skipped.
     package func writeKeptTerms() {

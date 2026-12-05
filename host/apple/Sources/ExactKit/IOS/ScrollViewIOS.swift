@@ -836,7 +836,9 @@ extension NodeView {
         else { presenter?.scrollers.insert(id) }
         scrollWritten = nil
         view?.contentInsetAdjustmentBehavior = .never
-        view?.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // Placed by its box and its reach as one value (`scrollFrame`; LLP 1123, the insets model's "Frames"), never by
+        // its box alone
+        view?.autoresizingMask = []
         syncScroll()
         updateRefresh()
         applyAffordances()

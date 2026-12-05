@@ -85,8 +85,10 @@ extension GroupedListView {
     /// Places the collection over the sides the list reaches (`reach`): the kernel's reach (LLP 1123 D13), which comes
     /// with the first layout's batch. Called as the list mounts, and as UIKit changes the collection's safe area or
     /// window. The cells' ground follows (`plainReach`), and the sections, their insets and the rows' lines are laid out
-    /// again where the band they take changed.
+    /// again where the band they take changed. Not while the batch owes the list a new reach: its write places the
+    /// collection with it (`NodeView.reachOwed`).
     func placeReach() {
+        guard !owner.reachOwed else { return }
         reach = owner.reachGiven ? (owner.reach.left, owner.reach.right) : (0, 0)
         #if os(iOS)
         // The sides the collection lies over, which every writer of its frame reads from it (`NodeView.scrollFrame(for:)`)

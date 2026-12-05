@@ -659,6 +659,9 @@ package final class OwnerBlocks {
         guard presenter.applying else { presenter.views[id]?.writeTerms(); return }
         if termsQueued.insert(id).inserted { termsCame.append(id) }
     }
+
+    /// Whether the batch has yet to write scroller `id` (`writeScrollers`).
+    func owes(_ id: UInt32) -> Bool { termsQueued.contains(id) }
     #endif
 
     /// Every route a navigation holds, the primary stacks' first and each

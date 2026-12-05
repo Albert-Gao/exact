@@ -91,6 +91,39 @@ final class GroupedReachIOSTests: GroupedListFixture {
                        "reached in the batch that mounted it")
     }
 
+    /// A batch that moves a list's box and its reach together places the collection once, with the reach laid out for
+    /// that box (LLP 1123, the insets model's "Frames"). Placed by the new box and the old reach, it would stand 40
+    /// points taller than either layout gives it.
+    func testABoxAndAReachThatMoveInOneBatchPlaceTheCollectionOnce() throws {
+        guard let scene = hostedWindowScene() else { throw missing("scene", "D14's writer writes in a scene window's controller") }
+        let p = presenter(height: 200) { self.model() }
+        let root = inScene(p, scene)
+        let terms = { (top: Double) -> [String: Any] in
+            ["reach": [top, 0, 0, 0], "reserved": [NSNull(), NSNull(), NSNull(), NSNull()], "keyboard": [0, 0, 0, 0],
+             "bandReaches": [true, true, true, true], "container": [true, true, true, true]]
+        }
+        p.apply(wireBatch([["op": "scrollTerms", "id": 1, "scrollTerms": terms(40)], ["op": "frame", "id": 1, "x": 0.0, "y": 100.0, "w": 402.0, "h": 200.0]]))
+        let collection = try list(p).collection
+        collection.layoutIfNeeded()
+        let end = { collection.contentSize.height + collection.adjustedContentInset.bottom - collection.bounds.height }
+        collection.contentOffset.y = end()
+        let frame = { () -> [CGFloat] in
+            let f = collection.convert(collection.bounds, to: root.view)
+            return [f.minX, f.minY, f.width, f.height].map { ($0 * 2).rounded() / 2 }
+        }
+        XCTAssertEqual(frame(), [0, 60, 402, 240], "the box and the 40 points above it")
+        // The box takes the 40 points as the reach above it goes: the collection is never as tall as the new box and the
+        // old reach
+        var heights: Set<CGFloat> = []
+        let watch = collection.layer.observe(\.bounds, options: [.new]) { layer, _ in heights.insert((layer.bounds.height * 2).rounded() / 2) }
+        p.apply(wireBatch([["op": "scrollTerms", "id": 1, "scrollTerms": terms(0)], ["op": "frame", "id": 1, "x": 0.0, "y": 60.0, "w": 402.0, "h": 240.0]]))
+        watch.invalidate()
+        XCTAssertEqual(heights.subtracting([240]), [], "placed only at the height both layouts give it")
+        collection.layoutIfNeeded()
+        XCTAssertEqual(frame(), [0, 60, 402, 240], "where it stood")
+        XCTAssertEqual(collection.contentOffset.y, end(), accuracy: 0.5, "at its end")
+    }
+
     func testACustomHeaderAndTheMarginsFollowTheKernelsReachAndItsZero() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "a grouped list's side band is a scene window's safe area") }
         let p = presenter { self.favorites("inset-grouped") }
