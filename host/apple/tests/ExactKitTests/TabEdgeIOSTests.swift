@@ -1378,7 +1378,7 @@ final class TabEdgeIOSTests: XCTestCase {
         let scroll = try XCTUnwrap(try node("content-grid").scrollView)
         waitForMainQueue("the route ignores the keys")
         let inset = route.additionalSafeAreaInsets.bottom, adjusted = scroll.adjustedContentInset.bottom
-        let foot = route.node.convert(route.node.bounds, to: nil).maxY
+        let foot = route.node.convert(route.node.laidOutBox, to: nil).maxY
         let search = try XCTUnwrap(route.navigationItem.searchController)
         search.isActive = true
         let field = search.searchBar.searchTextField
@@ -1389,7 +1389,7 @@ final class TabEdgeIOSTests: XCTestCase {
         route.view.setNeedsLayout(); route.view.layoutIfNeeded()
         waitForMainQueue("the route's fit after the keyboard")
         XCTAssertEqual(route.additionalSafeAreaInsets.bottom, inset, accuracy: 0.5, "the keys are not the route's safe area")
-        XCTAssertEqual(route.node.convert(route.node.bounds, to: nil).maxY, foot, accuracy: 0.5, "nor do they end its content root")
+        XCTAssertEqual(route.node.convert(route.node.laidOutBox, to: nil).maxY, foot, accuracy: 0.5, "nor do they end its content root")
         XCTAssertEqual(scroll.adjustedContentInset.bottom, adjusted, accuracy: 0.5, "nor its scroller's inset")
         // Closing, the search is no longer active while the keys are still up
         search.isActive = false

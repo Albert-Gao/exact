@@ -211,13 +211,13 @@ final class PadBarIOSTests: XCTestCase {
         let nav = try XCTUnwrap(p.navigationHost.primaryNavigation)
         let route = try XCTUnwrap(nav.topViewController as? RouteController)
         waitFor("content draws under the keys while its fields clear them") {
-            abs(box(route.node).maxY - self.keys) < 0.5
+            abs(route.node.convert(route.node.laidOutBox, to: nil).maxY - self.keys) < 0.5
                 && abs(box(list).maxY - window.bounds.maxY) < 0.5
                 && abs(list.adjustedContentInset.bottom - (window.bounds.maxY - self.keys)) < 0.5
                 && [from, swap].allSatisfy { box($0).maxY <= self.keys + 0.5 && box($0).minY >= box(nav.navigationBar).maxY - 0.5 }
         }
         XCTAssertEqual(box(p.documentHost), window.bounds, "the native container remains full-size under the keys")
-        XCTAssertEqual(box(route.node).maxY, keys, accuracy: 0.5, "the route's content root ends at the keys' top (LLP 1123 D3, D7)")
+        XCTAssertEqual(route.node.convert(route.node.laidOutBox, to: nil).maxY, keys, accuracy: 0.5, "the route's content root ends at the keys' top (LLP 1123 D3, D7)")
         XCTAssertEqual(box(list).maxY, window.bounds.maxY, accuracy: 0.5, "the edge scroller draws under the keys to the window's bottom (D13)")
         XCTAssertEqual(list.adjustedContentInset.bottom, window.bounds.maxY - keys, accuracy: 0.5, "its content clears the keys and their bar")
         XCTAssertNil(route.contentViewport, "the screen uses its authored scroller directly")
