@@ -12,8 +12,7 @@ package typealias TargetController = NSViewController
 /// A native view whose raw safe area a box reads by name (LLP 1123 D9, "Registration"):
 /// `var(--exact-target-<name>-safe-area-inset-<edge>)`. A registration holds its view weakly and
 /// reports the view's insets as they are at `register` and `replace(view:)`, none while the view
-/// is out of a window or gone; a later change reaches the kernel once publication reports it
-/// (stage 5). Its names read their fallbacks once it is disposed of, which releasing it does too.
+/// is out of a window or gone; a later change of the view's insets is not reported yet (`QUEUE.md`). Its names read their fallbacks once it is disposed of, which releasing it does too.
 /// Main thread only.
 package final class ExactNativeTarget {
     /// Why a registration is refused.

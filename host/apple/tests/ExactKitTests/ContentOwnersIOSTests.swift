@@ -709,7 +709,9 @@ final class ContentOwnersIOSTests: XCTestCase {
         let controller = try mountSheet(at: CGRect(x: 149, y: 16, width: 653, height: 653))
         let sheetView = try XCTUnwrap(p.navigationHost.controllers[sheet.id]?.view)
         XCTAssertEqual(sheetView.bounds.width, 653, "the sheet's route controller fills the sheet")
-        until("the sheet's route takes the sheet's size") { self.laidOut(session, sheet.id) == sheetView.bounds.size }
+        until("the sheet's route takes the sheet's content root") {
+            self.laidOut(session, sheet.id) == sheetView.bounds.inset(by: sheetView.safeAreaInsets).size
+        }
         XCTAssertEqual(laidOut(session, try node(session, "sheet-body").id)?.width, 653, "its content takes the sheet's width")
         XCTAssertTrue(sheet.isDescendant(of: controller.view), "the sheet mounts its own route")
         XCTAssertTrue(p.viewport.isDescendant(of: try XCTUnwrap(session.view)), "the document stays in the session's view")
@@ -821,7 +823,9 @@ final class ContentOwnersIOSTests: XCTestCase {
         let sheet = try node(session, "route-sheet")
         let controller = try mountSheet()
         let sheetView = try XCTUnwrap(p.navigationHost.controllers[sheet.id]?.view)
-        until("the sheet's route takes the sheet's size") { self.laidOut(session, sheet.id) == sheetView.bounds.size }
+        until("the sheet's route takes the sheet's content root") {
+            self.laidOut(session, sheet.id) == sheetView.bounds.inset(by: sheetView.safeAreaInsets).size
+        }
         XCTAssertTrue(try XCTUnwrap(try node(session, "sheet-field-a").field).becomeFirstResponder())
         controller.view.setNeedsLayout()
         controller.view.layoutIfNeeded()
@@ -866,16 +870,19 @@ final class ContentOwnersIOSTests: XCTestCase {
         let route = try node(session, routeID)
         let controller = try XCTUnwrap(p.navigationHost.controllers[route.id], file: file, line: line)
         let sheetView = try XCTUnwrap(controller.view, file: file, line: line)
-        // Layout crosses the host ABI as f32; compare UIKit's bounds at that precision.
-        until("the sheet's route takes the sheet's size: kernel \(String(describing: self.laidOut(session, route.id))), UIKit \(sheetView.bounds.size)") {
-            let size = CGSize(width: CGFloat(Float(sheetView.bounds.width)), height: CGFloat(Float(sheetView.bounds.height)))
+        // The route is laid out in its content root, the sheet less its safe area (LLP 1123 D3). Layout crosses the host
+        // ABI as f32; compare UIKit's bounds at that precision.
+        let root = { sheetView.bounds.inset(by: sheetView.safeAreaInsets).size }
+        until("the sheet's route takes its content root: kernel \(String(describing: self.laidOut(session, route.id))), UIKit \(root())") {
+            let size = CGSize(width: CGFloat(Float(root().width)), height: CGFloat(Float(root().height)))
             return self.laidOut(session, route.id) == size
         }
         let form = try node(session, scroller), sv = try XCTUnwrap(form.scroll, file: file, line: line)
         XCTAssertTrue(controller.edgeScroll === form, "the scroller ends the route", file: file, line: line)
         // The sheet as UIKit sized it. UIKit gives it a bottom safe area where it reaches into its window's, as a sheet at the window's bottom does; an iPad's form sheet ends above it
         let presented = try XCTUnwrap(host?.presentedViewController?.view, file: file, line: line)
-        let bottom = { form.convert(form.bounds, to: presented).maxY }
+        // The scroll view reaches the band past the scroller's box (LLP 1123 D13)
+        let bottom = { sv.convert(sv.bounds, to: presented).maxY }
         let reaches = { presented.window.map { presented.convert(presented.bounds, to: $0).maxY > $0.safeAreaLayoutGuide.layoutFrame.maxY } == true }
         until("the scroller reaches the sheet's bottom edge, inset by the sheet's bottom safe area") {
             (sheetView.safeAreaInsets.bottom > 0) == reaches() && abs(bottom() - presented.bounds.maxY) < 0.5

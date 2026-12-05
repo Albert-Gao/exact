@@ -15,8 +15,7 @@ import ExactCore
 /// rulers and headers is AppKit's, neither written nor counted. A write claims the scroll view
 /// (`Claim`): from then until its release the writer alone writes its adjustment and insets, the
 /// host's other writers leave them, and a zoomed child's placement is one of its held terms.
-/// Activation (stage 5)
-/// writes every scroller through it; until then only its tests do.
+/// Every box scroller is written through it from the kernel's terms (`OwnerTermsMac`).
 package struct ScrollInsetsMac: Equatable {
     /// `contentInsets` and `scrollerInsets`, each top right bottom left.
     package var content: [CGFloat]

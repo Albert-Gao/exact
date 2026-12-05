@@ -118,7 +118,8 @@ fn the_host_sets_the_regions_and_the_readers_lay_out_again() {
         },
     );
     assert!(!batch.contains("\"error\":\""), "{batch}");
-    assert_eq!(padding_left(&h, "margins"), 0.);
+    // With no margins reported, the region is the box's safe-area observation (LLP 1123 D10, "Other hosts")
+    assert_eq!(padding_left(&h, "margins"), 6.);
 }
 
 /// The window, the insets, the regions and the viewport told at once leave

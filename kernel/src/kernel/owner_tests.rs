@@ -187,6 +187,27 @@ fn the_session_band_leaves_absolute_boxes_where_css_places_them() {
     }
 }
 
+/// A box inside a route its host clears reads none of the band the route's content root clears, so padding by its own
+/// observation adds nothing to the clearance: in a route with a 62-point left band, a column padded by
+/// `var(--exact-safe-area-inset-left)` starts its content at x = 62 (LLP 1123 D3, D9).
+#[test]
+fn a_box_inside_a_cleared_route_pads_none_of_the_band() {
+    let mut k = Kernel::with_monospace();
+    let mut ops = create(1..=4);
+    ops.push(style(1, &[(StyleId::Height, "844")]));
+    ops.push(style(3, &[(StyleId::PaddingLeft, "var(--exact-safe-area-inset-left)")]));
+    ops.push(style(4, &[(StyleId::Height, "10")]));
+    ops.extend([children(1, &[2]), children(2, &[3]), children(3, &[4])]);
+    ops.push(Op::AttachRoot { id: 1 });
+    k.apply(0, 1, &ops).unwrap();
+    k.set_host_block(2, Some(full_block())).unwrap();
+    k.set_owner_band(2, Some([0.0, 0.0, 0.0, 62.0]), &[]).unwrap();
+    layout(&mut k);
+    // Frames are absolute, from the root's origin
+    assert_eq!(k.node(4).unwrap().frame.x, 62.0, "the content root clears the band once");
+    assert_eq!(k.observation(3).unwrap()[3], Some(0.0), "the column observes none of it");
+}
+
 #[test]
 fn an_owners_band_reaches_its_subtree_and_nothing_else() {
     let mut k = page();

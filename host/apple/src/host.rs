@@ -279,7 +279,7 @@ pub struct Host<D: DataSource> {
     /// ([`Host::advanced`]), a list's feedback, an event's action. Any other
     /// entry changes what layout reads besides the tree.
     inert_entry: bool,
-    /// Multi-sample fitted transactions in progress under the owner layout (LLP 1123 D7).
+    /// Multi-sample fitted transactions in progress (LLP 1123 D7).
     pub(super) fit_states: IdMap<ViewId, exact_kernel::FitState>,
     /// Readers' inputs carried from each finished fitted transaction for `Kernel::adopt_fit` (D7).
     pub(super) fit_carries: IdMap<ViewId, exact_kernel::FitCarry>,

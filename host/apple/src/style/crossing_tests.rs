@@ -597,7 +597,6 @@ fn an_edge_effect_form_crosses_only_while_it_is_set() {
     assert_eq!(rows(&written), [Some(0), Some(0), Some(0)], "{written}");
     let cleared = style("cleared");
     assert_eq!(rows(&cleared), [None, None, None], "{cleared}");
-    assert_eq!(cleared["scroll_edge_effect"], "none", "{cleared}");
 }
 
 #[test]

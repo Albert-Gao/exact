@@ -8,8 +8,8 @@ import UIKit
 
 extension NativeViews {
     /// Clear `owed` in node `id`'s native view, in the view's own coordinates, through its
-    /// controller, where its declaration consents and it has one; whether it did. Activation
-    /// supplies `owed` after reach (stage 5); tests call it directly.
+    /// controller, where its declaration consents and it has one; whether it did. `syncSafeArea`
+    /// writes the same from the kernel's terms; tests call this directly.
     @discardableResult
     package func clear(_ id: UInt32, owed: UIEdgeInsets) -> Bool {
         guard let entry = entries[id], entry.safeArea?.adjustsAdditionalSafeAreaInsets == true, let controller = entry.screen else { return false }
@@ -28,8 +28,7 @@ extension NativeViews {
         declared.release()
     }
 
-    /// The scroll views node `id`'s native view lends, which activation writes through D14's writer
-    /// (stage 5); tests write them directly.
+    /// The scroll views node `id`'s native view lends, which `syncSafeArea` writes through D14's writer.
     package func lent(of id: UInt32) -> [LentScrollIOS] { entries[id]?.lent ?? [] }
 
     /// Applies D15 safe-area clearance and lent scroll view writes for `owner` from the kernel's

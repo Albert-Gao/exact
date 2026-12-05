@@ -347,21 +347,15 @@ This list holds what the [agent guide](contract-for-agents.md)'s rules don't mak
   `box-sizing="border-box"`, placed just before the edge it marks, and given
   `role="separator"` where it replaces an `hr`). An `hr` is a top border on the web, so it
   may vanish there the same way where it starts half a point down.
-- **A row that reads a layout region or a segment through `var()` loses its value.**
+- **A row that reads a layout region through `var()` with no fallback loses its value on the web.**
   `padding-left="max(calc(var(--exact-safe-area-corners-inset-left) + 16px), 20px)"` compiles,
-  and the box has no left padding at all; `width="var(--exact-viewport-segment-width-0-0, 123px)"`
-  is 123 points on a folded Duo. Cause: `var(--exact-<region>-inset-*)` and
-  `var(--exact-viewport-segment-*)` are a box's own observations (LLP 1123 D10, D16), which a
-  native host does not give yet and the web leaves unavailable (D17). An unavailable value
-  takes its fallback, and with none the whole declaration is invalid. Fix: read the window's
-  `env()`: `env(-exact-safe-area-corners-inset-left)` here, and a segment where
-  `exactViewport()` reports two, as the [foldables recipe](recipes/foldables.md) does. Of the
-  owner's names for what `env()` reads, only `var(--exact-safe-area-inset-*)` is defined on
-  every host. **Candidate diagnostic.** (Duo Lab's `ReadingBody` and a probe on an iPhone Duo
-  simulator, iOS 27.1, and its `Head` in Chromium, 2026-12-02.)
-
-## Lists and scrolling
-
+  and in a browser the box has no left padding at all. Cause: `var(--exact-<region>-inset-*)` is a
+  box's own observation (LLP 1123 D10), which the web leaves unavailable (D17). An unavailable value
+  takes its fallback, and with none the whole declaration is invalid. Fix: give each read a fallback,
+  `var(--exact-safe-area-corners-inset-left, var(--exact-safe-area-inset-left))`, which the web reads as
+  its safe area. A segment is the same: read `env(viewport-segment-width 1 0)` only where
+  `exactViewport()` reports two, as the [foldables recipe](recipes/foldables.md) does.
+  **Candidate diagnostic.** (Duo Lab's `ReadingBody` in Chromium, 2026-12-02.)
 - **On the web, a route scrolls the page only when it is its bar, its scroller and nothing else.** A route the
   window shows alone, or a split's detail beside its list, scrolls the document with the scroller its bar follows
   (the list stays pinned to the window and keeps its own scrolling), so the browser draws its scroll bar at

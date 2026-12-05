@@ -82,8 +82,8 @@ final class BoxReach {
 }
 
 extension Presenter {
-    /// Gives the box `id` its reach (LLP 1123 D13), each edge's distance past its laid-out border box. Activation
-    /// supplies it from `Kernel::box_reach` (stage 5), and tests set it directly.
+    /// Gives the box `id` its reach (LLP 1123 D13), each edge's distance past its laid-out border box, as the
+    /// runtime's `reach` op gives it (`Kernel::box_reach`).
     package func setReach(_ id: UInt32, _ reach: NSEdgeInsets) {
         views[id]?.setReach(reach)
     }

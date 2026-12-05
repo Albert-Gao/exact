@@ -65,8 +65,7 @@ extension NodeView {
     /// and band its reach draws it under, as a web view pinned under them does, and the range that
     /// has moved through in the owner's `configuration` (`OwnerUpdateIOS.configuration`), which
     /// WebKit's small and large viewports take; WebKit gives the page its `env()`. Out of a window, or
-    /// out of `owner`, nothing is written. Activation calls it as reach and the band move (stage 5);
-    /// tests call it directly.
+    /// out of `owner`, nothing is written. Called as its reach and the band move.
     package func writeObscured(in owner: UIView, configuration: UInt64?) {
         guard let web, web.window != nil, web.isDescendant(of: owner), let presenter else { return }
         let b = ScrollInsetsIOS.band(of: web, in: owner)

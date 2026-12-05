@@ -1,4 +1,4 @@
-//! LLP 1123 D3, D13, D14: under the owner layout, each scroller's terms for the presenter's writer
+//! LLP 1123 D3, D13, D14: each scroller's terms for the presenter's writer
 //! (`ScrollInsetsIOS`), which also carry its reach, each other box's reach (`Presenter.setReach`),
 //! where each owner's root lies by its own placement (`OwnerBlocks.rootOffsets`) and the scroller
 //! each owner registers on its top and bottom (`OwnerBlocks.edgeScrollers`, the insets model's rule
@@ -37,7 +37,6 @@ impl<D: DataSource> Host<D> {
     /// or a keyboard moves them with no box moving, and so can a commit or a report that owes no
     /// layout (`Kernel::scroll_terms`), so every batch that goes out carries what changed; while a
     /// layout is withheld none does, and the settled layout's batch carries them with its frames.
-    /// Under the owner layout alone, which alone gives a box a band to reach.
     pub(super) fn emit_reach(&mut self, batch: &mut Batch) {
         let kernel = self.runner.kernel();
         if self.layout_withheld {

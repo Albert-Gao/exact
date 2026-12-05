@@ -29,8 +29,7 @@ extension NodeView {
     /// `owner`, as AppKit gives that view (`ScrollInsetsMac.band`), so WebKit keeps the page's fixed and sticky content
     /// clear of the title bar, toolbar and band its reach draws it under, and the range that has moved through in the
     /// owner's `configuration` (`OwnerUpdateMac.configuration`), which WebKit's small and large viewports take. Out of a
-    /// window, or out of `owner`, nothing is written. Activation calls it as reach and the band move (stage 5); tests
-    /// call it directly.
+    /// window, or out of `owner`, nothing is written. Called as its reach and the band move.
     package func writeObscured(in owner: NSView, configuration: UInt64?) {
         guard let web, web.window != nil, web.isDescendant(of: owner), let presenter else { return }
         let b = ScrollInsetsMac.band(of: web, in: owner)
