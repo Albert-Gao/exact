@@ -1351,30 +1351,34 @@ final class TabEdgeIOSTests: XCTestCase {
             field.resignFirstResponder()
             search.isActive = false
         }
-        waitFor("the keyboard extends the inherited row's safe area") {
-            abs(route.view.safeAreaInsets.bottom - 300) < 0.5 && abs(scroll.adjustedContentInset.bottom - 300) < 0.5
+        // The keys end the route's content root, and its scroller reaches under them to the window's bottom, taking
+        // them as its inset (LLP 1123 D7, D13); they are no part of the route's safe area
+        waitFor("the keys end the route's content root and its scroller's inset takes them") {
+            abs(scroll.adjustedContentInset.bottom - 300) < 0.5
         }
+        XCTAssertEqual(route.additionalSafeAreaInsets.bottom, 7, accuracy: 0.5, "the app's own inset stays, the keys adding none")
         XCTAssertEqual(tabs.additionalSafeAreaInsets.bottom, added, accuracy: 0.5)
         setKeyboard(p, top: nil)
         field.resignFirstResponder()
-        waitFor("the search's part goes, the app's staying") { abs(route.additionalSafeAreaInsets.bottom - 7) < 0.5 }
         route.additionalSafeAreaInsets.bottom -= 7
         waitFor("dismissing the keyboard restores the row's inset") { abs(scroll.adjustedContentInset.bottom - obstruction) < 0.5 }
     }
 
-    /// A route that ignores the keyboard (`-exact-safe-area-ignore="keyboard"`) takes none of it as safe area under a
-    /// search in its bar, open or closing: UIKit's insets for its scroller stay as they were (LLP 1123 D7). Taken as the
-    /// route's safe area, the keys moved its list as the search closed while UIKit moved the bar.
+    /// A route that ignores the keyboard (`-exact-safe-area-ignore="keyboard"`) takes none of it under a search in its
+    /// bar, open or closing: its content root does not end at the keys, and its scroller's inset stays as it was, the
+    /// keyboard's term removed (LLP 1123 D4, D7, D14).
     func testARouteThatIgnoresTheKeyboardTakesNoneOfItUnderItsSearch() throws {
         guard #available(iOS 18.0, *) else { throw XCTSkip("setTabBarHidden is iOS 18") }
         guard hostedWindowScene() != nil else { throw missing("scene", "native search editing needs the hosted app responder lifecycle") }
         let session = try fixture(wholeScreen: true), p = session.presenter
         try tap("tab-grid", route: "grid")
         try press("select-grid", route: "grid")
+        try press("ignore-keys", route: "grid")
         let route = try XCTUnwrap(p.navigationHost.activeRoute)
         let scroll = try XCTUnwrap(try node("content-grid").scrollView)
-        route.node.style["safe_area_ignore"] = .number(2)
+        waitForMainQueue("the route ignores the keys")
         let inset = route.additionalSafeAreaInsets.bottom, adjusted = scroll.adjustedContentInset.bottom
+        let foot = route.node.convert(route.node.bounds, to: nil).maxY
         let search = try XCTUnwrap(route.navigationItem.searchController)
         search.isActive = true
         let field = search.searchBar.searchTextField
@@ -1385,6 +1389,7 @@ final class TabEdgeIOSTests: XCTestCase {
         route.view.setNeedsLayout(); route.view.layoutIfNeeded()
         waitForMainQueue("the route's fit after the keyboard")
         XCTAssertEqual(route.additionalSafeAreaInsets.bottom, inset, accuracy: 0.5, "the keys are not the route's safe area")
+        XCTAssertEqual(route.node.convert(route.node.bounds, to: nil).maxY, foot, accuracy: 0.5, "nor do they end its content root")
         XCTAssertEqual(scroll.adjustedContentInset.bottom, adjusted, accuracy: 0.5, "nor its scroller's inset")
         // Closing, the search is no longer active while the keys are still up
         search.isActive = false
