@@ -158,10 +158,11 @@ final class PageEdgesIOSTests: XCTestCase {
         XCTAssertEqual(margins, UIEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0))
         XCTAssertEqual(list.reach.bottom, 0)
         for height: CGFloat in [100, 300] {
-            // The resize is the person's act, whose end lands a batch with no operations, during the resize or after
+            // The resize is the person's act; the fixed root's layout stands, and the runtime's one operation is the
+            // scroller's reach, which the kernel gives (LLP 1123 D13)
             let applied = session.appliedOps
             resize(height)
-            XCTAssertEqual(session.appliedOps, applied, "the fixed root produces no runtime operations")
+            XCTAssertEqual(session.appliedOps, applied + 1, "the fixed root produces only its scroller's reach")
             XCTAssertEqual(p.pageMargins, margins, "the margins did not change")
             XCTAssertEqual(p.root.bounds.size, CGSize(width: 200, height: height))
             XCTAssertEqual(p.viewport.contentSize, view.bounds.size)
@@ -397,20 +398,18 @@ final class PageEdgesIOSTests: XCTestCase {
     }
 
     /// A virtualized transcript over its composer (the chat recipe), shown when its messages
-    /// arrive mid-push, opens with its newest row above the composer. As the push lands its
-    /// box grows under the bar and its top band goes to UIKit's inset, which leaves its port
-    /// the same size: keeping its scrollTop put the last two rows under the composer, and the
-    /// runner, which saw only the offset move, took it for the reader leaving the end (round
-    /// 32's chat-rooms).
+    /// arrive mid-push, opens with its newest row above the composer once the push lands, its
+    /// scroll view reaching under the bar (LLP 1123 D13): the port the bar's band changes as
+    /// the push lands keeps the reader at the end.
     func testAPushedTranscriptOpensWithItsNewestRowAboveItsComposer() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the bars and the safe area are a scene window's") }
         guard #available(iOS 26.0, *) else { throw XCTSkip("control bars are iOS 26's, where UIKit draws the edge effect over them") }
         let (session, _) = try fixture("CONTROL_BARS")
         session.presenter.press(try node(session, "pick-thread").id)
-        until("the push lands, the transcript under the bar and its composer") {
+        until("the push lands, the transcript reaching under the bar") {
             // Not `node`: its XCTUnwrap records a failure while the messages are on their way.
             guard let list = session.presenter.views.values.first(where: { $0.props["testId"] == "transcript" }), list.window != nil else { return false }
-            return list.reach.top == 0 && list.reach.bottom > 0
+            return list.reach.top > 0 && !Agent(session: session).nativeInFlight()
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         let composer = try node(session, "thread-composer"), last = try node(session, "message-30")
@@ -444,74 +443,63 @@ final class PageEdgesIOSTests: XCTestCase {
         let i = sv.adjustedContentInset
         XCTAssertLessThanOrEqual(sv.contentSize.height + i.top + i.bottom, sv.bounds.height + 0.5, "no range from the bands, as a table that fits")
     }
-    /// #223: under `viewport-fit="cover"` a tab's route keeps the tab bar's cover, and its
-    /// last scroller, with nothing under it, is drawn on under the bar and inset by the gap,
-    /// as a hand-built table runs under its tab bar: layout is unchanged, its end rests where
-    /// its box ends, UIKit adds no inset of its own and the bar's edge effect follows it. The
-    /// route clears the status bar itself and its scroller runs under that too (LLP 1123 D3);
-    /// the route's own `env()` padding counts once, inside the cover; a caption under the
-    /// scroller keeps it above the bar; content that fits gains no scroll range; a virtualized
-    /// list is banded.
+    /// #223: under `viewport-fit="cover"` a tab's route lays out in its content root, clear of the status bar, the tab
+    /// bar and the home indicator (LLP 1123 D3), and its last scroller, with nothing under it, reaches the band on each
+    /// edge it meets and takes it as its content inset, as a hand-built table runs under its tab bar (D13, D14): its end
+    /// rests where its box ends and the bar's edge effect follows it. A route that pads its foot by `env()` holds the
+    /// scroller clear of the band, as does a caption under it; content that fits gains no scroll range; a virtualized
+    /// list reaches too.
     func testUnderACoverRootARoutesLastScrollerRunsUnderTheTabBar() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
         guard #available(iOS 26.0, *) else { throw XCTSkip("control bars are iOS 26's, where UIKit draws the edge effect over them") }
-        let (session, view) = try fixture("COVER_TABS")
+        let (session, _) = try fixture("COVER_TABS")
         let p = session.presenter, routeNode = try node(session, "route-home")
         let route = try XCTUnwrap(p.navigationHost.controllers[routeNode.id])
-        let foot = { routeNode.convert(routeNode.bounds, to: nil).maxY }
+        let foot = { route.view.convert(route.view.bounds, to: nil).maxY }
         // Not `node`: its XCTUnwrap records a failure while a variant is on its way.
         let list = { p.views.values.first { $0.props["testId"] == "list" && $0.window != nil } }
         until("the scroller runs under the tab bar") { (list()?.reach.bottom ?? 0) > 0.5 }
-        guard case .edges(let cover)? = p.navigationHost.covers[routeNode.id] else { return XCTFail("the route keeps the tab bar's cover") }
-        XCTAssertGreaterThan(cover.bottom, 0.5)
-        XCTAssertEqual(cover.top, view.safeAreaInsets.top, accuracy: 0.5, "the route clears the status bar itself")
+        let band = route.view.safeAreaInsets
+        XCTAssertGreaterThan(band.bottom, 0.5)
         var v = try XCTUnwrap(list()), sv = try XCTUnwrap(v.scrollView)
         let box = v.convert(v.bounds, to: nil)
-        XCTAssertEqual(box.maxY, foot() - cover.bottom, accuracy: 0.5, "laid out above the cover, as before")
-        XCTAssertEqual(v.reach, UIEdgeInsets(top: cover.top, left: 0, bottom: cover.bottom, right: 0), "under the status bar too, as a tab's table runs")
+        XCTAssertEqual(box.maxY, foot() - band.bottom, accuracy: 0.5, "laid out in the content root, above the band")
+        XCTAssertEqual(v.reach, band, "it reaches the band on each edge it meets, under the status bar too, as a tab's table runs")
         XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, foot(), accuracy: 0.5, "its scroll view reaches the route's foot, under the bar")
-        XCTAssertEqual(sv.adjustedContentInset.bottom, cover.bottom, accuracy: 0.5, "inset by the band alone")
+        XCTAssertEqual(sv.adjustedContentInset.bottom, band.bottom, accuracy: 0.5, "inset by the band alone")
         XCTAssertTrue(route.contentScrollView(for: .bottom) === sv, "the tab bar's edge effect follows it")
-        // A hidden top keeps its place, and the open foot keeps its band over the tab bar (LLP 1131 D2)
-        let banded = v.reach, shown = v.style
-        v.style["scroll_edge_effect_hidden"] = .number(1)
-        p.reachPageEdges()
-        XCTAssertEqual(v.reach, UIEdgeInsets(top: 0, left: 0, bottom: cover.bottom, right: 0), "a hidden top keeps its place over the tab bar")
-        v.style = shown
-        p.reachPageEdges()
-        XCTAssertEqual(v.reach, banded)
         sv.contentOffset.y = sv.contentSize.height + sv.adjustedContentInset.bottom - sv.bounds.height
         let end = try node(session, "end")
         XCTAssertEqual(end.convert(end.bounds, to: nil).maxY, box.maxY, accuracy: 0.5, "at its end the content rests where the box ends, above the bar")
 
         p.press(try node(session, "use-padded").id)
-        until("the route pads its bottom by its own inset") { ((routeNode.kernelPadding?[2] ?? nil) ?? 0) > 0.5 && list() != nil }
+        until("the route pads its bottom by env()") { ((routeNode.kernelPadding?[2] ?? nil) ?? 0) > 0.5 && list() != nil }
+        until("the padding holds the scroller clear of the band") { list()?.reach.bottom == 0 }
         v = try XCTUnwrap(list()); sv = try XCTUnwrap(v.scrollView)
-        XCTAssertEqual(v.convert(v.bounds, to: nil).maxY, foot() - cover.bottom, accuracy: 0.5, "the padding counts once, inside the cover")
-        XCTAssertEqual(v.reach.bottom, cover.bottom, accuracy: 0.5)
-        XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, foot(), accuracy: 0.5)
-        XCTAssertEqual(sv.adjustedContentInset.bottom, v.reach.bottom, accuracy: 0.5, "the padding and the cover, once")
+        let padding = try XCTUnwrap(routeNode.kernelPadding?[2] ?? nil)
+        XCTAssertEqual(v.convert(v.bounds, to: nil).maxY, foot() - band.bottom - padding, accuracy: 0.5, "the padding adds to the content root's clearance")
+        XCTAssertEqual(sv.adjustedContentInset.bottom, 0, accuracy: 0.5, "and the scroller takes no inset")
 
         p.press(try node(session, "use-footer").id)
-        until("a caption under the scroller keeps it above the bar") { list()?.reach.bottom == 0 }
-        XCTAssertEqual(list()?.reach, UIEdgeInsets(top: cover.top, left: 0, bottom: 0, right: 0))
+        until("a caption under the scroller keeps it above the bar") { list()?.reach.bottom == 0 && list()?.scrollView != nil }
+        XCTAssertEqual(list()?.reach, UIEdgeInsets(top: band.top, left: band.left, bottom: 0, right: band.right))
 
         p.press(try node(session, "use-short").id)
-        until("content that fits is banded") { (list()?.reach.bottom ?? 0) > 0.5 }
+        until("content that fits reaches the band") { (list()?.reach.bottom ?? 0) > 0.5 }
         v = try XCTUnwrap(list()); sv = try XCTUnwrap(v.scrollView)
         let i = sv.adjustedContentInset
         XCTAssertLessThanOrEqual(sv.contentSize.height + i.top + i.bottom, sv.bounds.height + 0.5, "and gains no scroll range")
 
         p.press(try node(session, "use-list").id)
-        until("a virtualized list is banded") {
+        until("a virtualized list reaches the band") {
             guard let l = list(), l.scrollView != nil, p.listHost.entries[l.id] != nil else { return false }
-            return abs(l.reach.bottom - cover.bottom) < 0.5
+            return abs(l.reach.bottom - band.bottom) < 0.5
         }
     }
 
-    /// Under a large title too, a route's scroller below a line is drawn on under the tab bar by its open foot and
-    /// inset by the gap, while its top and the title keep their places, as a hand-built table pinned from a fixed
-    /// header to its view's bottom runs under its tab bar under a still title (#223, LLP 1131 D2).
+    /// Under a large title too, a route's scroller below a line reaches the band at its foot and takes it as its inset,
+    /// while its top and the title keep their places, as a hand-built table pinned from a fixed header to its view's
+    /// bottom runs under its tab bar under a still title (#223, LLP 1123 D13, D14).
     func testUnderACoverRootAScrollerBelowALargeTitleRunsUnderTheTabBar() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
         let (session, _) = try fixture("COVER_TABS")
@@ -524,16 +512,16 @@ final class PageEdgesIOSTests: XCTestCase {
                 && shown("lead") != nil
         }
         until("the scroller's foot runs under the tab bar") { (shown("list")?.reach.bottom ?? 0) > 0.5 }
-        guard case .edges(let cover)? = p.navigationHost.covers[routeNode.id] else { return XCTFail("the route keeps the tab bar's cover") }
+        let band = route.view.safeAreaInsets
         let v = try XCTUnwrap(shown("list")), sv = try XCTUnwrap(v.scrollView), lead = try XCTUnwrap(shown("lead"))
-        let bar = try XCTUnwrap(route.navigationController?.navigationBar), foot = routeNode.convert(routeNode.bounds, to: nil).maxY
+        let bar = try XCTUnwrap(route.navigationController?.navigationBar), foot = route.view.convert(route.view.bounds, to: nil).maxY
         XCTAssertFalse(route.collapseScroll === v, "the scroller is not the title's")
-        XCTAssertEqual(v.convert(v.bounds, to: nil).maxY, foot - cover.bottom, accuracy: 0.5, "laid out above the cover")
-        XCTAssertEqual(v.reach.bottom, cover.bottom, accuracy: 0.5, "its foot is banded")
+        XCTAssertEqual(v.convert(v.bounds, to: nil).maxY, foot - band.bottom, accuracy: 0.5, "laid out in the content root, above the band")
+        XCTAssertEqual(v.reach.bottom, band.bottom, accuracy: 0.5, "its foot reaches the band")
         XCTAssertEqual(v.reach.top, 0, accuracy: 0.5, "its top keeps its place")
         XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, foot, accuracy: 0.5, "its scroll view reaches the route's foot, under the bar")
-        XCTAssertEqual(sv.adjustedContentInset.bottom, cover.bottom, accuracy: 0.5, "inset by the band alone")
-        XCTAssertEqual(sv.verticalScrollIndicatorInsets.bottom, cover.bottom, accuracy: 0.5, "its indicator ends at the bar")
+        XCTAssertEqual(sv.adjustedContentInset.bottom, band.bottom, accuracy: 0.5, "inset by the band alone")
+        XCTAssertEqual(sv.verticalScrollIndicatorInsets.bottom, band.bottom, accuracy: 0.5, "its indicator ends at the bar")
         XCTAssertTrue(route.contentScrollView(for: .bottom) === sv, "the tab bar's edge effect follows it")
         let barHeight = bar.bounds.height, leadFrame = lead.convert(lead.bounds, to: nil)
         sv.setContentOffset(CGPoint(x: 0, y: sv.contentOffset.y + 300), animated: false)
@@ -542,73 +530,54 @@ final class PageEdgesIOSTests: XCTestCase {
         XCTAssertEqual(lead.convert(lead.bounds, to: nil), leadFrame, "the line over the scroller stays")
     }
 
-    /// A route's own padding under its banded scroller counts once: with the tab bar hidden, the scroller's open foot is
-    /// banded through that padding, and handing the scroller the route's bottom edge adds nothing more, so it rests
-    /// above the home indicator and the route's 12 points, as the band alone left it.
-    func testWithTheTabBarHiddenARoutesOwnPaddingUnderItsScrollerCountsOnce() throws {
+    /// With the tab bar hidden, a route's own 12 points of padding under its scroller hold the scroller clear of the
+    /// home indicator's band, which the content root already clears: the scroller reaches none of it and takes no inset,
+    /// as a table pinned 12 points above its safe area does (LLP 1123 D3, D13).
+    func testWithTheTabBarHiddenARoutesOwnPaddingHoldsItsScrollerClearOfTheBand() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
-        guard #available(iOS 18.0, *) else { throw XCTSkip("hiding the tab bar is iOS 18's") }
-        let (session, _) = try fixture("COVER_TABS")
-        let p = session.presenter, routeNode = try node(session, "route-home")
-        let route = try XCTUnwrap(p.navigationHost.controllers[routeNode.id]), tabs = try XCTUnwrap(route.tabBarController)
-        let shown = { (id: String) in p.views.values.first { $0.props["testId"] == id && $0.window != nil } }
-        p.press(try node(session, "use-titled-padded").id)
-        until("the scroller's foot runs under the tab bar") { (shown("list")?.reach.bottom ?? 0) > 0.5 }
-        let sv = try XCTUnwrap(shown("list")?.scrollView), home = try XCTUnwrap(route.view.window).safeAreaInsets.bottom
-        tabs.setTabBarHidden(true, animated: false)
-        until("the bar is hidden and the scroller takes the foot") {
-            tabs.isTabBarHidden && route.edgeScroll === shown("list") && !Agent(session: session).nativeInFlight()
-        }
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        XCTAssertTrue(route.edgeScroll === shown("list"), "the scroller holds the route's bottom edge")
-        XCTAssertEqual(sv.adjustedContentInset.bottom, home + 12, accuracy: 0.5, "the home indicator and the route's 12 points, once")
+        try paddedRoute("titled-padded", endingAbove: 0)
     }
 
-    /// A route that ends 12 points above the screen's foot reaches only part of the home indicator's safe area: with
-    /// the tab bar hidden, its scroller holds the bottom edge and rests above that part and the route's 12 points of
-    /// padding, each once.
-    func testWithTheTabBarHiddenAShortRoutesOwnPaddingCountsOnce() throws {
+    /// A route that ends 12 points above its content root's foot holds its scroller clear of the band the same way.
+    func testWithTheTabBarHiddenAShortRoutesScrollerTakesNoBottomInset() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
-        try shortRoute("titled-padded-short", endingAbove: 12)
+        try paddedRoute("titled-padded-short", endingAbove: 12)
     }
 
-    /// One ending 48 points above it, clear of the home indicator, has none of it to make up: its list ends at the
-    /// route's padding, with no bottom inset.
+    /// One ending 48 points above it too.
     func testWithTheTabBarHiddenARouteClearOfTheSafeAreaTakesNoBottomInset() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
-        try shortRoute("titled-padded-clear", endingAbove: 48)
+        try paddedRoute("titled-padded-clear", endingAbove: 48)
     }
 
-    private func shortRoute(_ shape: String, endingAbove gap: CGFloat) throws {
+    private func paddedRoute(_ shape: String, endingAbove gap: CGFloat) throws {
         guard #available(iOS 18.0, *) else { throw XCTSkip("hiding the tab bar is iOS 18's") }
         let (session, _) = try fixture("COVER_TABS")
         let p = session.presenter, routeNode = try node(session, "route-home")
         let route = try XCTUnwrap(p.navigationHost.controllers[routeNode.id]), tabs = try XCTUnwrap(route.tabBarController)
         let shown = { (id: String) in p.views.values.first { $0.props["testId"] == id && $0.window != nil } }
         p.press(try node(session, "use-\(shape)").id)
-        let window = try XCTUnwrap(route.view.window), home = window.safeAreaInsets.bottom
-        waitFor("the route ends \(gap) points above the foot", cap: 5, facts: {
-            "route \(routeNode.convert(routeNode.bounds, to: nil)), its controller's view \(route.view.convert(route.view.bounds, to: nil)), window \(window.bounds)"
-        }) { abs(routeNode.convert(routeNode.bounds, to: nil).maxY - (window.bounds.maxY - gap)) < 0.5 }
+        until("the shape is laid out") { shown("lead") != nil && shown("list")?.scrollView != nil && !Agent(session: session).nativeInFlight() }
         tabs.setTabBarHidden(true, animated: false)
-        until("the bar is hidden and the scroller takes the foot") {
-            tabs.isTabBarHidden && route.edgeScroll === shown("list") && !Agent(session: session).nativeInFlight()
+        let foot = { route.view.convert(route.view.bounds, to: nil).maxY }
+        let window = try XCTUnwrap(route.view.window)
+        waitFor("the bar is hidden and the route ends \(gap) points above its content root's foot", cap: 5, facts: {
+            "route \(routeNode.convert(routeNode.bounds, to: nil)), its controller's view \(route.view.convert(route.view.bounds, to: nil)), band \(route.view.safeAreaInsets), window \(window.bounds)"
+        }) {
+            tabs.isTabBarHidden && !Agent(session: session).nativeInFlight()
+                && abs(routeNode.convert(routeNode.bounds, to: nil).maxY - (foot() - route.view.safeAreaInsets.bottom - gap)) < 0.5
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let sv = try XCTUnwrap(shown("list")?.scrollView), reached = max(0, home - gap)
-        XCTAssertTrue(route.edgeScroll === shown("list"), "the scroller holds the route's bottom edge")
-        if reached > 0 {
-            XCTAssertEqual(sv.adjustedContentInset.bottom, reached + 12, accuracy: 0.5, "the part of the home indicator the route reaches and its 12 points, once each")
-        } else {
-            XCTAssertEqual(sv.adjustedContentInset.bottom, 0, accuracy: 0.5, "no part of the home indicator to make up")
-            XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, routeNode.convert(routeNode.bounds, to: nil).maxY - 12, accuracy: 0.5,
-                           "the list ends at the route's padding")
-        }
+        let v = try XCTUnwrap(shown("list")), sv = try XCTUnwrap(v.scrollView), box = v.convert(v.bounds, to: nil)
+        XCTAssertEqual(box.maxY, routeNode.convert(routeNode.bounds, to: nil).maxY - 12, accuracy: 0.5, "the list ends at the route's padding")
+        XCTAssertEqual(v.reach.bottom, 0, accuracy: 0.5, "held clear of the band, it reaches none of it")
+        XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, box.maxY, accuracy: 0.5)
+        XCTAssertEqual(sv.adjustedContentInset.bottom, 0, accuracy: 0.5, "and takes no inset")
     }
 
-    /// With the tabs shown away from the route's foot (an iPad's, at the top), a route's own padding under its banded
-    /// scroller counts once, as with the bar hidden: the band holds the route's space, no bar's.
-    func testWithTheTabsAwayFromTheFootARoutesOwnPaddingUnderItsScrollerCountsOnce() throws {
+    /// With the tabs shown away from the route's foot (an iPad's, at the top), a route's own padding under its scroller
+    /// holds it clear of the home indicator's band as with the bar hidden (LLP 1123 D13).
+    func testWithTheTabsAwayFromTheFootARoutesOwnPaddingHoldsItsScrollerClearOfTheBand() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
         let (session, _) = try fixture("COVER_TABS")
         let p = session.presenter, routeNode = try node(session, "route-home")
@@ -624,16 +593,17 @@ final class PageEdgesIOSTests: XCTestCase {
         guard tabsAway, route.tabBarController.map({ tabs in
             if #available(iOS 18.0, *) { return !tabs.isTabBarHidden } else { return true }
         }) == true else { throw XCTSkip("the tabs are at the route's foot here; an iPad shows them at the top") }
-        until("the scroller takes the foot") { route.edgeScroll === shown("list") && !Agent(session: session).nativeInFlight() }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
-        let sv = try XCTUnwrap(shown("list")?.scrollView), home = try XCTUnwrap(route.view.window).safeAreaInsets.bottom
-        XCTAssertEqual(sv.adjustedContentInset.bottom, home + 12, accuracy: 0.5, "the home indicator and the route's 12 points, once")
+        let v = try XCTUnwrap(shown("list")), sv = try XCTUnwrap(v.scrollView)
+        XCTAssertEqual(v.reach.bottom, 0, accuracy: 0.5, "held clear of the band, it reaches none of it")
+        XCTAssertEqual(sv.adjustedContentInset.bottom, 0, accuracy: 0.5, "and takes no inset")
     }
 
-    /// Under a cover root with no tab bar, a pushed route with no bar that opts its top out of the clearance gives its
-    /// bottom edge to its scroller, which UIKit does not adjust: its bottom inset is the home indicator's, and its top,
-    /// opted out, takes none.
-    func testACoverRouteThatOptsOutOfItsTopKeepsItAsItsScrollerTakesTheBottomEdge() throws {
+    /// Under a cover root with no tab bar, a pushed route with no bar that ignores its top gives its bottom edge to its
+    /// scroller, which reaches the home indicator's band and takes it as its bottom inset. The route's content root
+    /// extends under the status bar, and the scroller, which does not ignore its top, takes that band as its top inset,
+    /// as a table pinned to its controller view's top does (LLP 1123 D4's scrollers, D14).
+    func testACoverRouteThatIgnoresItsTopGivesItsScrollerTheBottomEdge() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the safe area is a scene window's") }
         let (session, _) = try fixture("COVER_BARLESS_TOP")
         let p = session.presenter
@@ -641,20 +611,17 @@ final class PageEdgesIOSTests: XCTestCase {
         until("the page is pushed") { p.views.values.contains { $0.props["testId"] == "route-page" && $0.window != nil } && !Agent(session: session).nativeInFlight() }
         let routeNode = try node(session, "route-page"), list = try node(session, "page-list")
         let route = try XCTUnwrap(p.navigationHost.controllers[routeNode.id]), sv = try XCTUnwrap(list.scrollView)
-        let home = try XCTUnwrap(route.view.window).safeAreaInsets.bottom
-        until("the scroller takes the bottom edge") { route.edgeScroll === list && abs(sv.adjustedContentInset.bottom - home) < 0.5 }
-        XCTAssertEqual(sv.contentInsetAdjustmentBehavior, .never, "UIKit adjusts none of it")
-        XCTAssertEqual(sv.adjustedContentInset.top, 0, accuracy: 0.5, "its top stays opted out")
-        if case .inset(top: let reported, bottom: _)? = p.navigationHost.covers[list.id] {
-            XCTAssertEqual(reported, 0, accuracy: 0.5, "the cover report insets none of its top")
-        }
-        XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, routeNode.convert(routeNode.bounds, to: nil).maxY, accuracy: 0.5, "it reaches the route's foot")
+        let band = route.view.safeAreaInsets
+        until("the scroller takes the bottom edge") { route.edgeScroll === list && abs(sv.adjustedContentInset.bottom - band.bottom) < 0.5 }
+        XCTAssertEqual(routeNode.convert(routeNode.bounds, to: nil).minY, 0, accuracy: 0.5, "the route extends under the status bar")
+        XCTAssertEqual(sv.adjustedContentInset.top, band.top, accuracy: 0.5, "its scroller's inset takes the top band")
+        XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, route.view.convert(route.view.bounds, to: nil).maxY, accuracy: 0.5,
+                       "it reaches the route's foot")
     }
 
-    /// A cover route's bottom-only scroller follows its route's top while it stays mounted: UIKit's adjustment while
-    /// the route has a top to inset, none once its bar turns transparent, and UIKit's again when the bar comes back,
-    /// the scroller at its start throughout.
-    func testABottomOnlyScrollerFollowsItsRoutesTopWhileMounted() throws {
+    /// A cover route's bottom-only scroller, under a button, holds the route's bottom edge and stays at its start as the
+    /// route's bar turns transparent and back.
+    func testABottomOnlyScrollerStaysAtItsStartAsItsRoutesBarTurnsTransparent() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the safe area is a scene window's") }
         let (session, _) = try fixture("COVER_BARLESS_TOP")
         let p = session.presenter, agent = Agent(session: session)
@@ -662,22 +629,14 @@ final class PageEdgesIOSTests: XCTestCase {
         until("lead is pushed") { p.views.values.contains { $0.props["testId"] == "route-lead" && $0.window != nil } && !agent.nativeInFlight() }
         let routeNode = try node(session, "route-lead"), list = try node(session, "lead-list")
         let route = try XCTUnwrap(p.navigationHost.controllers[routeNode.id]), sv = try XCTUnwrap(list.scrollView)
-        until("the list holds the bottom edge alone, adjusted by UIKit") {
-            route.edgeScroll === list && route.collapseScroll !== list && sv.contentInsetAdjustmentBehavior == .automatic
+        until("the list holds the bottom edge alone") { route.edgeScroll === list && route.collapseScroll !== list }
+        for transparent in [true, false] {
+            p.press(try node(session, "clear").id)
+            until("the bar's transparency is \(transparent)") {
+                RouteGeometry.transparentBar(routeNode) == transparent && route.edgeScroll === list && !agent.nativeInFlight()
+            }
+            XCTAssertEqual(sv.contentOffset.y + sv.adjustedContentInset.top, 0, accuracy: 0.5, "it stays at its start")
         }
-        p.press(try node(session, "clear").id)
-        until("its bar transparent, UIKit adjusts none of it") {
-            route.edgeScroll === list && sv.contentInsetAdjustmentBehavior == .never && !agent.nativeInFlight()
-        }
-        XCTAssertEqual(sv.contentOffset.y + sv.adjustedContentInset.top, 0, accuracy: 0.5, "it stays at its start")
-        if case .inset(top: let reported, bottom: _)? = p.navigationHost.covers[list.id] {
-            XCTAssertEqual(reported, 0, accuracy: 0.5, "the cover report insets none of its top")
-        }
-        p.press(try node(session, "clear").id)
-        until("its bar back, UIKit adjusts it again") {
-            route.edgeScroll === list && sv.contentInsetAdjustmentBehavior == .automatic && !agent.nativeInFlight()
-        }
-        XCTAssertEqual(sv.contentOffset.y + sv.adjustedContentInset.top, 0, accuracy: 0.5, "it stays at its start")
     }
 
 }

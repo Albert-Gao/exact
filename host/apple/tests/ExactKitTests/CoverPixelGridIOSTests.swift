@@ -28,8 +28,9 @@ final class CoverPixelGridIOSTests: XCTestCase {
             p.owners.toldUpdates[route.node.id]?.band.map { abs($0.left - route.view.safeAreaInsets.left) < 0.001 } == true
         }
         XCTAssertEqual(agent.clock(["settle": true])["settled"] as? Bool, true, "the route settles in the side it was told")
+        // A side told back an ulp off would lay the route out again and again
         let applied = session.appliedBatches, told = p.owners.toldUpdates[route.node.id]
-        XCTAssertEqual(agent.clock(["settle": true])["settled"] as? Bool, true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         XCTAssertEqual(session.appliedBatches, applied, "no layout follows once it settles")
         XCTAssertEqual(p.owners.toldUpdates[route.node.id], told, "nor another band")
     }

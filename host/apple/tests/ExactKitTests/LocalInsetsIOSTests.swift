@@ -67,7 +67,10 @@ final class LocalInsetsIOSTests: XCTestCase {
         session.presenter.owners.toldUpdates[id]?.band.map { [$0.top, $0.right, $0.bottom, $0.left] }
     }
 
-    func testATransparentBarsContentReadsItsLocalInsetWhileTheDocumentInsetIsZero() throws {
+    /// Under a transparent bar a scroller's hero starts under the bar, which insets none of it, and captures the band it
+    /// lies under, the bar's included, to stand its control below the bar, while `env()` stays the document's 0 (LLP
+    /// 1123 D5, D9, D14).
+    func testATransparentBarsContentReadsTheBandItLiesUnderWhileTheDocumentInsetIsZero() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "a transparent bar requires UIKit containment") }
         let (session, _) = try fixture(scene, "TRANSPARENT_BAR")
         let p = session.presenter
@@ -78,8 +81,7 @@ final class LocalInsetsIOSTests: XCTestCase {
         let route = try XCTUnwrap(node(session, "route-home"))
         let controller = try XCTUnwrap(p.navigationHost.controllers[route.id])
         let scroll = try XCTUnwrap(node(session, "home-scroll")?.scrollView)
-        XCTAssertEqual(scroll.contentInsetAdjustmentBehavior, .never)
-        waitFor("the hero's control clears the bar using the route's inset", facts: {
+        waitFor("the hero's control clears the bar by the band the hero captures", facts: {
             "control=\(self.node(session, "hero-control").map(self.onScreen) ?? .zero), hero=\(self.node(session, "hero").map(self.onScreen) ?? .zero), safe=\(controller.view.safeAreaInsets), told=\(self.told(session, route.id) ?? []), offset=\(scroll.contentOffset)"
         }) {
             guard let control = self.node(session, "hero-control") else { return false }
@@ -87,6 +89,7 @@ final class LocalInsetsIOSTests: XCTestCase {
         }
         XCTAssertGreaterThan(controller.view.safeAreaInsets.top, try XCTUnwrap(window).safeAreaInsets.top)
         XCTAssertEqual(onScreen(try XCTUnwrap(node(session, "hero"))).minY, 0, accuracy: 0.5)
+        XCTAssertEqual(scroll.adjustedContentInset.top, 0, accuracy: 0.5, "the bar insets none of the scroller")
         XCTAssertEqual(try XCTUnwrap(node(session, "document-inset")).bounds.height, 0)
         XCTAssertEqual(p.insets.top, 0, "env() remains the document's inset under auto")
     }

@@ -1043,6 +1043,7 @@ extension NavigationHost {
             if let route = current as? RouteController, route.host === self, let stack = route.stack {
                 guard route.collapseScroll === node || route.edgeScroll === node || (node.scrollView != nil && contentScroller(of: route) === node) else { return }
                 #if os(iOS)
+                // The bars follow the node's new scroll view now, not at the next batch's edge pass
                 route.registerEdges(top: route.collapseScroll, bottom: route.edgeScroll)
                 #endif
                 prepareRoutes(stack.stackRoutes.compactMap { $0 as? RouteController }, in: stack)

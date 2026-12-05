@@ -326,17 +326,18 @@ final class IframeEmbedTests: XCTestCase {
             owner.view.layoutIfNeeded()
             node.syncWebObscured()
         }
+        band(0)
         band(40)
         band(20)
-        XCTAssertEqual(web.minimumViewportInset.bottom, 20, "the least of the band")
+        XCTAssertEqual(web.minimumViewportInset.bottom, 0, "the least of the band")
         XCTAssertEqual(web.maximumViewportInset.bottom, 40, "the most of it")
         // The page's large viewport is taller than its small one by the range
         var heights: [Double] = []
         until(5) {
             web.evaluateJavaScript("[large.offsetHeight, small.offsetHeight]") { value, _ in heights = (value as? [Double]) ?? [] }
-            return heights.count == 2 && heights[0] - heights[1] == 20
+            return heights.count == 2 && heights[0] - heights[1] == 40
         }
-        XCTAssertEqual(heights.count == 2 ? heights[0] - heights[1] : nil, 20, "lvh less svh, \(heights)")
+        XCTAssertEqual(heights.count == 2 ? heights[0] - heights[1] : nil, 40, "lvh less svh, \(heights)")
         // Another configuration starts again from the band as it is
         let configuration = try XCTUnwrap(OwnerUpdateIOS.configuration(of: owner, view: owner.view, tabs: nil))
         node.writeObscured(in: owner.view, configuration: configuration &+ 1)
