@@ -491,10 +491,7 @@ fn subtitle_font_scale_grows_live_across_thresholds_and_behind_sheet() {
     assert_eq!(p.set_device(&device_at(1.5)), None);
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 66.0);
     assert_eq!(p.rect_of(id(&p, "detail-body")).unwrap().1, 52.0 + 66.0);
-    assert_eq!(
-        p.host().kernel().owner_band(home).unwrap()[0],
-        52.0 + 64.0
-    );
+    assert_eq!(p.host().kernel().owner_band(home).unwrap()[0], 52.0 + 64.0);
     assert_eq!(
         p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 66.0
@@ -506,10 +503,7 @@ fn subtitle_font_scale_grows_live_across_thresholds_and_behind_sheet() {
     assert_eq!(p.set_text_scale(2.0), None);
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 88.0);
     assert_eq!(p.rect_of(id(&p, "detail-body")).unwrap().1, 52.0 + 88.0);
-    assert_eq!(
-        p.host().kernel().owner_band(home).unwrap()[0],
-        52.0 + 64.0
-    );
+    assert_eq!(p.host().kernel().owner_band(home).unwrap()[0], 52.0 + 64.0);
     assert_eq!(
         p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 88.0
@@ -522,10 +516,7 @@ fn subtitle_font_scale_grows_live_across_thresholds_and_behind_sheet() {
     assert_eq!(top_content_height(2.5, true), 110.0);
     assert_eq!(p.set_device(&device_at(2.5)), None);
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 110.0);
-    assert_eq!(
-        p.host().kernel().owner_band(home).unwrap()[0],
-        52.0 + 70.0
-    );
+    assert_eq!(p.host().kernel().owner_band(home).unwrap()[0], 52.0 + 70.0);
     assert_eq!(
         p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 110.0

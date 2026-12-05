@@ -15,8 +15,18 @@ const ROUTE: &str = r#"component App
 fn a_covered_routes_content_clears_only_the_sides_it_leaves_to_the_host() {
     for (style, clear_left, clear_right, root_shifts) in [
         ("", true, true, true),
-        (r#"-exact-safe-area-ignore="container left""#, false, true, true),
-        (r#"-exact-safe-area-ignore="container right""#, true, false, true),
+        (
+            r#"-exact-safe-area-ignore="container left""#,
+            false,
+            true,
+            true,
+        ),
+        (
+            r#"-exact-safe-area-ignore="container right""#,
+            true,
+            false,
+            true,
+        ),
         (
             r#"-exact-safe-area-ignore="container left right" padding-left="var(--exact-safe-area-inset-left)" padding-right="var(--exact-safe-area-inset-right)""#,
             true,
@@ -300,10 +310,7 @@ component App
     assert_eq!([env.top, env.right, env.bottom, env.left], [0.; 4]);
     assert_eq!(p.host().kernel().session_band(), [52., 0., 24., 0.]);
     let home = id(&p, "route-home");
-    assert_eq!(
-        p.host().kernel().owner_band(home),
-        Some([52., 0., 24., 0.])
-    );
+    assert_eq!(p.host().kernel().owner_band(home), Some([52., 0., 24., 0.]));
     assert_eq!(p.rect_of(id(&p, "body-home")).unwrap().1, 52.);
     let bottom = p.rect_of(id(&p, "bottom-home")).unwrap();
     assert_eq!(bottom.1 + bottom.3, 916. - 24.);

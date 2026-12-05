@@ -1305,8 +1305,20 @@ fn a_barred_routes_content_reads_the_room_its_bars_take() {
             "                  box testId=\"home-inset-top\" position=\"absolute\" top=0 left=0 height=\"var(--exact-safe-area-inset-top)\" width=10\n                  box testId=\"home-inset-bottom\" position=\"absolute\" bottom=0 left=0 height=\"var(--exact-safe-area-inset-bottom)\" width=10\n                  box testId=\"home-footer\"",
         );
     let inset = |p: &Presenter<Nothing>| {
-        let top = p.host().kernel().node(id(p, "home-inset-top")).unwrap().frame.height;
-        let bottom = p.host().kernel().node(id(p, "home-inset-bottom")).unwrap().frame.height;
+        let top = p
+            .host()
+            .kernel()
+            .node(id(p, "home-inset-top"))
+            .unwrap()
+            .frame
+            .height;
+        let bottom = p
+            .host()
+            .kernel()
+            .node(id(p, "home-inset-bottom"))
+            .unwrap()
+            .frame
+            .height;
         (top, bottom)
     };
     let mut bare = boot(&source);
@@ -1379,7 +1391,18 @@ fn a_sheets_route_reads_the_sheets_own_inset() {
     let kernel = p.host().kernel();
     let form = kernel.find_by_id("add-form")[0];
     let form = kernel.node_by_key(form).unwrap().id;
-    let local = kernel.owner_band(form).unwrap();
+    // The band of the owner the form lies in: the sheet's route
+    let mut node = form;
+    let local = loop {
+        if let Some(band) = kernel.owner_band(node) {
+            break band;
+        }
+        node = kernel
+            .node(node)
+            .unwrap()
+            .parent
+            .expect("an owner holds the form");
+    };
     assert_eq!(local[0], SHEET_HANDLE + top_height(), "{local:?}");
 }
 
