@@ -34,8 +34,9 @@ extension RouteController: RouteSurface {
         }
         if collapseScroll !== top || collapseScrollView !== top?.scrollView {
             let old = collapseScroll
+            // The title's origin was measured on the scroll view it leaves, the node's earlier backend included
+            old?.scrollOrigin = 0
             if old !== top {
-                old?.scrollOrigin = 0
                 restingIncomingTop = nil
                 log("top", top)
             }

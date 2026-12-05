@@ -1266,6 +1266,7 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
             presenter?.pinnedRoom.forget(sv, node: self)
             dropZoom()
             KeyboardDrag.bind(sv, to: nil) // no longer the node's scroller
+            ScrollInsetsIOS.release(sv) // the writer lets it go with the node (LLP 1123 D14)
             // Neither axis scrolls any more: the children come back out.
             GlassGroups.moving(in: self) {
                 for child in sv.content?.subviews ?? [] where child is NodeView { addSubview(child) }

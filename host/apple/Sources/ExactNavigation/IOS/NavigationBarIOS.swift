@@ -1029,6 +1029,7 @@ extension NavigationHost {
 
     /// Keep the primary owner in the root's authored scroller. For a route's
     /// replacement, register it before its first native layout, preserving Back.
+    /// A route whose registered scroller changed its backend hands UIKit the new one.
     func scrollBackendChanged(_ node: NodeView) {
         presenter.pageGeometryOwed = true
         presenter.listRowDependencies = nil
@@ -1039,6 +1040,9 @@ extension NavigationHost {
         for current in ViewPresentation.controllers(for: node, layout: true) {
             if let route = current as? RouteController, route.host === self, let stack = route.stack {
                 guard route.collapseScroll === node || route.edgeScroll === node || (node.scrollView != nil && contentScroller(of: route) === node) else { return }
+                #if os(iOS)
+                route.registerEdges(top: route.collapseScroll, bottom: route.edgeScroll)
+                #endif
                 prepareRoutes(stack.stackRoutes.compactMap { $0 as? RouteController }, in: stack)
                 return
             }

@@ -275,11 +275,6 @@ final class NativeListNavigationIOSTests: XCTestCase {
         // UIKit cannot find the authored scroller through the route's views, so Exact selects it
         XCTAssertTrue(route.contentScrollView(for: .top) === automatic)
         let automaticBottom = try XCTUnwrap(route.contentScrollView(for: .bottom))
-        let topCover = { () -> CGFloat in
-            if case .edges(let edges)? = p.navigationHost.covers[route.node.id] { return edges.top }
-            return 0
-        }
-        let automaticCover = topCover()
         XCTAssertTrue(p.scrollsToTopTarget() === automatic)
         automatic.scrollsToTop = false
         p.syncScrollsToTop()
@@ -299,14 +294,14 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertTrue(route.contentScrollView(for: .top) === automatic)
         XCTAssertTrue(route.contentScrollView(for: .bottom) === automaticBottom)
 
-        // The call only records a selection: Exact's passes and the covers follow at the route's next layout, and the
-        // route hatch at the route's next sync
+        // The call only records a selection: Exact's passes follow at the route's next layout, and the route hatch at the
+        // route's next sync. The authored list keeps its place: its content root clears the bar whichever scroller UIKit
+        // follows (LLP 1123 D3)
         var syncs = p.navigationHost.syncCalls, projected = route.projected?.scroll
         route.setContentScrollView(firstNative, for: .all)
         XCTAssertEqual(route.nativeContentScrollEdges, [.top, .bottom], "`.all` records both edges UIKit takes")
         XCTAssertEqual(p.navigationHost.syncCalls, syncs, "the app's call runs no sync")
         XCTAssertEqual(route.projected?.scroll, projected, "nor the route hatch's projection")
-        XCTAssertEqual(topCover(), automaticCover)
         XCTAssertTrue(firstNative.scrollsToTop, "a selected native view is enabled even when its flag was false")
         XCTAssertFalse(automatic.scrollsToTop)
         firstNative.scrollsToTop = false
@@ -314,7 +309,6 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertFalse(firstNative.scrollsToTop, "the app's own setting stands through a batch that keeps the choice")
         firstNative.scrollsToTop = true
         route.view.layoutIfNeeded()
-        XCTAssertNotEqual(topCover(), automaticCover, "the authored list leaves the bar's edge, so the route is covered for the bar")
         p.navigationHost.prepareRoutes([route], in: nav)
         XCTAssertEqual(route.projected?.scroll, ObjectIdentifier(firstNative), "the route hatch receives an app-owned native view")
         XCTAssertEqual(firstNative.contentInsetAdjustmentBehavior, .always, "projection preserves the native bottom selection's inset policy")
@@ -346,7 +340,6 @@ final class NativeListNavigationIOSTests: XCTestCase {
         route.view.layoutIfNeeded()
         XCTAssertTrue(route.contentScrollView(for: .top) === automatic, "the top edge alone goes back at the route's layout")
         XCTAssertTrue(route.contentScrollView(for: .bottom) === firstNative)
-        XCTAssertEqual(topCover(), automaticCover)
         route.setContentScrollView(nil, for: .bottom)
         XCTAssertTrue(route.nativeContentScrollEdges.isEmpty)
         route.view.layoutIfNeeded()
@@ -360,22 +353,18 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertTrue(secondNative.scrollsToTop)
         XCTAssertFalse(automatic.scrollsToTop)
         p.navigationHost.prepareRoutes([route], in: nav)
-        p.navigationHost.reportCovers()
-        XCTAssertNotEqual(topCover(), automaticCover)
         syncs = p.navigationHost.syncCalls; projected = route.projected?.scroll
         route.setContentScrollView(nil, for: .all)
         XCTAssertTrue(route.nativeContentScrollEdges.isEmpty)
         XCTAssertEqual(p.navigationHost.syncCalls, syncs, "nil runs no sync in the app's call either")
         XCTAssertEqual(route.projected?.scroll, projected)
-        XCTAssertNotEqual(topCover(), automaticCover, "nor the passes: the covers wait for the route's layout")
-        XCTAssertNil(route.collapseScroll, "and so does the title's scroller")
+        XCTAssertTrue(route.collapseScroll === node, "the title's scroller stays the route's registration (LLP 1123 rule 4)")
         XCTAssertFalse(firstNative.scrollsToTop)
         XCTAssertFalse(secondNative.scrollsToTop)
         XCTAssertTrue(automatic.scrollsToTop, "scroll-to-top follows at once")
         route.view.layoutIfNeeded()
         XCTAssertTrue(route.contentScrollView(for: .top) === automatic, "the bar follows the automatic scroller again")
         XCTAssertTrue(route.contentScrollView(for: .bottom) === automaticBottom)
-        XCTAssertEqual(topCover(), automaticCover, "the covers follow the edge given back")
         p.navigationHost.prepareRoutes([route], in: nav)
         XCTAssertEqual(route.projected?.scroll, ObjectIdentifier(automatic))
         XCTAssertTrue(route.contentScrollView(for: .top) === automatic, "and keeps it through the next pass")
@@ -409,12 +398,7 @@ final class NativeListNavigationIOSTests: XCTestCase {
     func testAnOwedSelectionRunsAsTheRouteAppears() throws {
         let session = try fixture("native-scroll-selection")
         let (_, route, _) = try second(session)
-        let p = session.presenter, native = UIScrollView(frame: route.view.bounds)
-        let topCover = { () -> CGFloat in
-            if case .edges(let edges)? = p.navigationHost.covers[route.node.id] { return edges.top }
-            return 0
-        }
-        let automaticCover = topCover()
+        let native = UIScrollView(frame: route.view.bounds)
         route.view.addSubview(native)
         defer { native.removeFromSuperview() }
         // A route UIKit shows runs the passes it owes as it appears, before the transition's first frame
@@ -422,26 +406,7 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertTrue(route.scrollEdgesOwed)
         route.viewIsAppearing(false)
         XCTAssertFalse(route.scrollEdgesOwed, "the appearing route runs its owed passes")
-        XCTAssertNotEqual(topCover(), automaticCover, "and the covers follow them")
-    }
-
-    func testAPositionCarriedToTheEndLandsInTheLayoutTheCoversBring() throws {
-        let session = try fixture("native-scroll-selection")
-        let (_, route, node) = try second(session)
-        let automatic = try XCTUnwrap(node.scrollView), native = UIScrollView(frame: route.view.bounds)
-        route.view.addSubview(native)
-        defer { native.removeFromSuperview() }
-        let end = { automatic.contentSize.height + automatic.adjustedContentInset.bottom - automatic.bounds.height }
-        let logical = { automatic.contentOffset.y + node.scrollTopInset(automatic) }
-        automatic.contentOffset.y = end()
-        let top = logical(), height = automatic.bounds.height
-        // The app's selection takes the title from the list at its end; the runtime's answer to the route's new cover
-        // then shrinks the list's port, and the carried position is written in that layout
-        route.setContentScrollView(native, for: .top)
-        route.view.layoutIfNeeded()
-        until("the runtime's answer shrinks the list's port") { automatic.bounds.height < height - 1 }
-        XCTAssertNil(node.pendingScrollTop)
-        XCTAssertEqual(logical(), min(top, end() + node.scrollTopInset(automatic)), accuracy: 0.5, "the list keeps its place, clamped to its new end")
+        XCTAssertTrue(route.contentScrollView(for: .top) === native, "and UIKit follows the app's selection")
     }
 
     func testAPositionCarriedOutsideABatchIsWrittenWhenNoBatchFollows() throws {
@@ -505,9 +470,14 @@ final class NativeListNavigationIOSTests: XCTestCase {
             ["op": "children", "id": listID, "ids": [sectionID]],
             ["op": "children", "id": sectionID, "ids": customHero ? [heroID] + rowIDs : rowIDs],
         ]
+        // The kernel's answers for the box the list takes over: the route registers it on both edges, and it takes the
+        // scroller's terms there (LLP 1123 D13, D14, rule 4)
+        let terms = try XCTUnwrap(original.extras?.scrollTerms, "the kernel gave the route's scroller its terms")
         ops += [
             ["op": "children", "id": route.node.id, "ids": children],
             ["op": "frame", "id": listID, "x": Double(frame.minX), "y": Double(frame.minY), "w": Double(frame.width), "h": Double(frame.height)],
+            ["op": "edgeScrollers", "id": route.node.id, "edges": [listID, listID]],
+            termsOp(listID, terms),
         ]
         if paddingTop != 0 { ops.append(contentOp(Int(listID), Double(frame.width), Double(frame.height), padding: [paddingTop, 0, 0, 0])) }
         if let laterAuthoredTop {
@@ -521,6 +491,15 @@ final class NativeListNavigationIOSTests: XCTestCase {
         collection.layoutIfNeeded()
         spin(0.3)
         return (session, nav, route, node)
+    }
+
+    /// The kernel's `scrollTerms` op giving `terms` to scroller `id`.
+    private func termsOp(_ id: UInt32, _ terms: ScrollTerms) -> [String: Any] {
+        let depth = { (v: CGFloat?) -> Any in v.map { Double($0) } ?? NSNull() }
+        return ["op": "scrollTerms", "id": id, "scrollTerms": [
+            "reach": terms.reach.map(depth), "reserved": terms.reserved.map(depth), "keyboard": terms.keyboard.map(depth),
+            "bandReaches": terms.bandReaches, "container": terms.container,
+        ] as [String: Any]]
     }
 
     func testARealGroupedListIsTheRoutesOnlyScrollerAndCollapsesItsTitle() throws {
@@ -630,8 +609,11 @@ final class NativeListNavigationIOSTests: XCTestCase {
         host.view.addSubview(view)
         self.window = window
         XCTAssertNil(session.boot(plan: plan, size: window.bounds.size).error)
-        // No deferred turn or appearance callback may be needed to attach
-        // either edge: UIKit receives this route during the boot transaction.
+        // No deferred turn or appearance callback may be needed to attach either edge: the registration is the solve's
+        // answer to the route's first sample, which UIKit's first layout pass takes (LLP 1123 rule 4), and UIKit
+        // receives the route's scrollers in that pass.
+        view.frame = host.view.bounds
+        view.layoutIfNeeded()
         let nav = try XCTUnwrap(session.presenter.navigationHost.primaryNavigation)
         let route = try XCTUnwrap(nav.topViewController as? RouteController)
         let node = try XCTUnwrap(session.presenter.views.values.first { $0.props["testId"] == "cold-native-list" })
@@ -806,7 +788,9 @@ final class NativeListNavigationIOSTests: XCTestCase {
         let (session, _, route, node) = try nativeList(initialTop: initialTop, paddingTop: 24)
         let collection = try XCTUnwrap(node.scrollView)
         XCTAssertEqual(collection.contentOffset.y + node.scrollTopInset(collection), initialTop, accuracy: 0.5)
-        session.presenter.apply(wireBatch([["op": "props", "id": route.node.id, "set": ["navigationScroll": "missing"]]]))
+        // A `navigationScroll` that names no element: the kernel registers no scroller on either edge (LLP 1123 rule 4)
+        session.presenter.apply(wireBatch([["op": "props", "id": route.node.id, "set": ["navigationScroll": "missing"]],
+                                           ["op": "edgeScrollers", "id": route.node.id, "edges": [NSNull(), NSNull()]]]))
         spin(0.3)
         XCTAssertNil(route.collapseScroll)
         XCTAssertNil(route.collapseScrollView)

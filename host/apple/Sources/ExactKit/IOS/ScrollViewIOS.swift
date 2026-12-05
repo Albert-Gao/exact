@@ -820,6 +820,7 @@ extension NodeView {
         if extras?.nativeScrollView !== view, let previous = extras?.nativeScrollView {
             retainScrollPosition(from: previous)
             KeyboardDrag.bind(previous, to: nil) // the replaced backend is no longer the node's
+            ScrollInsetsIOS.release(previous) // its insets and policies back as the writer found them (LLP 1123 D14)
         }
         if view != nil || extras?.nativeScrollView != nil {
             more.nativeScrollContentInsets = view == nil ? .zero : contentInsets

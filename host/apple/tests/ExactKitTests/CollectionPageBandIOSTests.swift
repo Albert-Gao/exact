@@ -102,8 +102,8 @@ final class CollectionPageBandIOSTests: XCTestCase {
             ["op": "content", "id": 1, "w": 300, "h": 1020]
         ]))
         let node = try XCTUnwrap(p.views[1]), scroll = try XCTUnwrap(node.scroll)
-        node.setReach(UIEdgeInsets(top: 60, left: 0, bottom: 30, right: 0))
-        // What the list draws through, with no reach, is the page band (LLP 1123 D13's `scrollDrawnThrough`)
+        reachBand(node, UIEdgeInsets(top: 60, left: 0, bottom: 30, right: 0))
+        // What the list draws through is the band its reach and the writer's inset share (LLP 1123 D13's `scrollDrawnThrough`)
         XCTAssertEqual(node.scrollDrawnThrough(scroll), UIEdgeInsets(top: 60, left: 0, bottom: 30, right: 0))
         let rest = scroll.contentOffset.y
         let facts = try XCTUnwrap(p.listHost.geometry(1))
@@ -125,7 +125,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         p.listHost.correct(1, top: -80, extent: 1000)
         XCTAssertEqual(scroll.contentOffset.y, rest)
         p.listHost.beginBatch(wireBatch([]))
-        node.setReach(UIEdgeInsets(top: 80, left: 0, bottom: 30, right: 0))
+        reachBand(node, UIEdgeInsets(top: 80, left: 0, bottom: 30, right: 0))
         p.listHost.endBatch()
         XCTAssertEqual(scroll.contentOffset.y, rest - 20, "a growing band keeps the content's resting place")
         XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).offset, -100)
@@ -133,7 +133,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         // control bars: the bar's inset leaves as the band takes its place)
         // keeps the list at its top, the new band's.
         p.listHost.beginBatch(wireBatch([]))
-        node.setReach(UIEdgeInsets(top: 120, left: 0, bottom: 30, right: 0))
+        reachBand(node, UIEdgeInsets(top: 120, left: 0, bottom: 30, right: 0))
         scroll.contentInset.top -= 10
         p.listHost.endBatch()
         XCTAssertEqual(scroll.contentOffset.y, -scroll.adjustedContentInset.top, "at the top, not 40 points into the list")
@@ -156,7 +156,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         ]))
         let node = try XCTUnwrap(p.views[1]), scroll = try XCTUnwrap(node.scroll)
         XCTAssertEqual(p.listHost.entries[1]?.snapshot.horizontal, true)
-        node.setReach(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
+        reachBand(node, UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
         XCTAssertEqual(scroll.adjustedContentInset.top, 60, "the band's inset")
         // With no reach the band is port across and no inset of the batch's, as for a vertical list
         XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).portCross, 260)
@@ -277,7 +277,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         node.content.height += 500
         node.fitScroll()
         XCTAssertEqual(list.contentSize.height, 2500)
-        node.setReach(UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
+        reachBand(node, UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
         XCTAssertEqual(footEdge(), edge, accuracy: 0.5, "the band")
         p.listHost.endBatch()
         XCTAssertEqual(footEdge(), edge, accuracy: 0.5, "the batch")
@@ -384,6 +384,17 @@ final class CollectionPageBandIOSTests: XCTestCase {
             list.layoutIfNeeded()
         }
         XCTAssertEqual(list.contentOffset.y, -list.adjustedContentInset.top, accuracy: 0.5, "it stays at its start under the grown bar")
+    }
+
+    /// `node`'s reach into a band `reach` deep, with the inset D14's writer gives it for that band, its CSS `scrollTop`
+    /// kept (LLP 1123 D13, D14): the scroll view's frame grows into the band and its content stays where layout put it.
+    private func reachBand(_ node: NodeView, _ reach: UIEdgeInsets) {
+        guard let sv = node.scrollView else { return XCTFail("the list has a scroll view") }
+        let old = node.reach
+        node.setReach(reach)
+        sv.contentInset.top += reach.top - old.top
+        sv.contentInset.bottom += reach.bottom - old.bottom
+        sv.contentOffset.y -= reach.top - old.top
     }
 
     /// A list in a 300 by 200 box, `axis` "x" for a row list, given `reach` and the insets and offset D14's writer
