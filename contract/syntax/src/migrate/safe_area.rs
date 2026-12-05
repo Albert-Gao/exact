@@ -19,7 +19,11 @@ pub(super) fn rewrite(src: &str, file: &File) -> Result<String, Vec<SyntaxError>
         attrs.extend(&style.attrs);
     }
     for component in file.components.iter().chain(&file.members) {
-        collect(&component.view, &mut attrs);
+        for node in Node::walk(&component.view) {
+            if let Node::Element { attrs: own, .. } = node {
+                attrs.extend(own);
+            }
+        }
     }
     let mut edits = Vec::new();
     for attr in attrs {
@@ -83,24 +87,6 @@ fn removal(src: &str, start: usize, finish: usize) -> (usize, usize) {
         )
     } else {
         (from, finish)
-    }
-}
-
-fn collect<'a>(nodes: &'a [Node], attrs: &mut Vec<&'a Attr>) {
-    for node in nodes {
-        if let Node::Element {
-            attrs: own,
-            children,
-            ..
-        } = node
-        {
-            attrs.extend(own);
-            collect(children, attrs);
-        } else {
-            for list in node.child_lists() {
-                collect(list, attrs);
-            }
-        }
     }
 }
 

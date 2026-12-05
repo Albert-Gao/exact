@@ -1068,6 +1068,12 @@ fn lint_components(
                                 &a.name, &a.value,
                             ) {
                                 None => Err(unknown_attr(tag, a)),
+                                // A custom property is one declaration of its node's row (LLP 1123 D5)
+                                Some(tags::AttrTarget::Styles([StyleId::SafeAreaProperties])) => {
+                                    let mut value = a.value.clone();
+                                    crate::values::call_tokens(&mut value, &mut None);
+                                    crate::nodes::custom_props::refusal(&a.name, &value).map_or(Ok(()), Err)
+                                }
                                 // A family is resolved against declared fonts.
                                 Some(tags::AttrTarget::Styles(rows))
                                     if rows != [StyleId::FontFamily] =>

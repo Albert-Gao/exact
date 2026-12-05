@@ -917,8 +917,8 @@ component Scan
       inset=0
       display="flex"
       flex-direction="column"
-      --viewfinder-left="max(space.md, var(--exact-layout-margins-inset-left, var(--exact-safe-area-inset-left)))"
-      --viewfinder-right="max(space.md, var(--exact-layout-margins-inset-right, var(--exact-safe-area-inset-right)))"
+      --viewfinder-left="var(--exact-layout-margins-inset-left, var(--exact-safe-area-inset-left))"
+      --viewfinder-right="var(--exact-layout-margins-inset-right, var(--exact-safe-area-inset-right))"
       header display="flex"
         align-items="center"
         justify-content="space-between"
@@ -934,8 +934,8 @@ component Scan
         object-fit="cover"
         flex=1
         min-height=0
-        margin-left="var(--viewfinder-left)"
-        margin-right="var(--viewfinder-right)"
+        margin-left="max(space.md, var(--viewfinder-left))"
+        margin-right="max(space.md, var(--viewfinder-right))"
         border-radius="radius.lg"
         corner-shape="-exact-continuous"
         overflow="hidden"

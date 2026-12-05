@@ -1,7 +1,7 @@
 //! Element lowering keeps its large per-tag temporaries off the recursive view path.
 
 #[path = "custom_props.rs"]
-mod custom_props;
+pub(crate) mod custom_props;
 use super::*;
 
 pub(super) struct ElementStep<'n> {
