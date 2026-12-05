@@ -566,8 +566,10 @@ final class PushedTitleIOSTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(route.contentViewport).contentInset.bottom, keys, accuracy: 0.5)
         } else {
             XCTAssertNil(route.contentViewport)
-            // The keys' depth in the route's controller view, whose foot may lie below the window's
-            let depth = route.view.convert(route.view.bounds, to: nil).maxY - (874 - keys)
+            // The keys' depth in the route's controller view, as the host samples UIKit's own keys (D7's probe), which the
+            // field in the bar raises whatever the guide the fixture sets says
+            let real = try XCTUnwrap(p.keyboardSampler?.sample?.frame, "UIKit's keys")
+            let depth = route.view.convert(route.view.bounds, to: nil).maxY - real.minY
             XCTAssertEqual(cleared(), UIEdgeInsets(top: edges.top, left: edges.left, bottom: depth, right: edges.right),
                            "the keys are the route's safe area")
             XCTAssertEqual(route.node.bounds.height, size.height - (depth - edges.bottom), accuracy: 0.5, "its content root ends at the keys")

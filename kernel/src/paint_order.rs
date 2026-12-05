@@ -230,8 +230,9 @@ pub fn own_from(f: Facts<'_>) -> Own {
     let position = crate::style::top_layer::of(s, props);
     // A bar (LLP 1123 D12) is out of its parent's flow and the containing block of its own
     // positioned descendants, and a scroller among the content it reserves for reaches under it
-    // (D13): it paints at level 0 after its in-flow siblings, as a positioned box does, as a
-    // UIKit bar pinned over its content and SwiftUI's `safeAreaInset` content draw above it
+    // (D13): it paints over that content, at z-index 1 unless authored, as a UIKit bar pinned over
+    // its content and SwiftUI's `safeAreaInset` content draw above it, a scroller that traps its
+    // positioned rows at level 0 included
     let edges = [
         SafeAreaBar::Top,
         SafeAreaBar::Right,
@@ -251,7 +252,8 @@ pub fn own_from(f: Facts<'_>) -> Own {
     let z = (m.has(StyleId::ZIndex) && (positioned || item))
         .then_some(s.z_index)
         .flatten()
-        .map(|z| z.clamp(-Z_MAX, Z_MAX));
+        .map(|z| z.clamp(-Z_MAX, Z_MAX))
+        .or(bar.then_some(1));
     let authored = (m.has(StyleId::Opacity) && s.opacity < 1.0)
         || m.has(StyleId::Translate)
         || m.has(StyleId::Scale)
@@ -571,8 +573,9 @@ mod tests {
         pub(super) static EXCLUSION_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
 
-    /// A bar paints over the scroller after it in tree order, which reaches under it (LLP 1123
-    /// D12, D13): it ranks at level 0, after its parent's in-flow children.
+    /// A bar paints over the content after it in tree order, which a scroller reaches under it
+    /// with (LLP 1123 D12, D13), a box at level 0 among it, as a scroller that traps its
+    /// positioned rows is.
     #[test]
     fn a_bar_paints_over_the_in_flow_content_after_it() {
         use crate::{Op, StyleProps, StyleValue};
@@ -596,6 +599,14 @@ mod tests {
         ops.push(Op::SetStyle {
             id: 2,
             patch: Box::new(patch),
+        });
+        let mut relative = StyleProps::default();
+        relative
+            .set_dynamic(StyleId::PositionType, &StyleValue::Text("relative".into()))
+            .unwrap();
+        ops.push(Op::SetStyle {
+            id: 3,
+            patch: Box::new(relative),
         });
         ops.push(Op::AttachRoot { id: 1 });
         let mut kernel = Kernel::with_monospace();

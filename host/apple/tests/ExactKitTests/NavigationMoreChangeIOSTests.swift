@@ -470,9 +470,9 @@ extension NavigationMoreIOSTests {
         return (session, tabs, more, try XCTUnwrap(more.topViewController as? RouteController))
     }
 
-    /// While UIKit changes its tabs, a transition's end leaves its fit, a projection its layout of the container, and the
-    /// routes' owner updates, to the end; the app's delegate and the rest of the projection run as they come. A route's
-    /// safe area is its owner update, not a cover (LLP 1123 D2, D3).
+    /// While UIKit changes its tabs, a transition's end leaves its fit and a projection its layout of the container to the
+    /// end; the app's delegate, the rest of the projection and the routes' owner updates, sampled in UIKit's layout (LLP
+    /// 1123, the insets model's rule 4), run as they come. A route's safe area is its owner update, not a cover.
     func testExactLaysOutItsTabContainerOnceUIKitHasChangedItsTabs() throws {
         final class Laid: UIView {
             var times = 0, laying = false, during: () -> Void = {}
@@ -502,7 +502,7 @@ extension NavigationMoreIOSTests {
         let band = { presenter.owners.toldUpdates[root.node.id]?.band }
         for (fits, projects) in [(true, false), (false, true), (true, true)] {
             tabs.view.frame = CGRect(x: full.minX, y: full.minY, width: full.width, height: full.height - 100)
-            let partway = tabs.view.frame, heard = app.times, before = band()
+            let partway = tabs.view.frame, heard = app.times
             times = laid.times
             // A transition's fit restores the shortened viewport. A projection alone keeps the one-point offset, and lays out
             // the container at it.
@@ -529,7 +529,6 @@ extension NavigationMoreIOSTests {
                 XCTAssertEqual(presenter.viewport.frame, placed, "nothing fits the session within the change")
                 XCTAssertEqual(tabs.view.frame, partway, "or sizes the container")
                 XCTAssertEqual(laid.times, times, "or lays it out")
-                XCTAssertEqual(band(), before, "or tells the route's new safe area")
                 XCTAssertTrue(navigation.coversAnswerOwed, "for which carried positions wait")
             }
             XCTAssertEqual(presenter.viewport.frame, fits ? page : placed, "the session is fitted where a transition ended")

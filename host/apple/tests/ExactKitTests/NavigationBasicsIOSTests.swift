@@ -1237,7 +1237,8 @@ final class NavigationBasicsIOSTests: XCTestCase {
         try tapNode(session, "toggle-short-chat")
         until("the tall content is gone") { !session.presenter.views.values.contains { $0.props["testId"] == "tall-chat" } }
         bottomToolbar(nav, route, shown: true)
-        func automaticBottom() -> CGFloat { max(0, sv.adjustedContentInset.bottom - sv.contentInset.bottom) }
+        // D14's writer takes the toolbar's band as its occupied depth (LLP 1123 D14), whatever part UIKit adjusts
+        func automaticBottom() -> CGFloat { sv.adjustedContentInset.bottom }
         func fits() -> Bool {
             abs(sv.contentSize.height + sv.adjustedContentInset.top + sv.adjustedContentInset.bottom - sv.bounds.height) < 0.5
         }
