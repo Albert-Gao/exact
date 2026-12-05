@@ -566,9 +566,11 @@ final class PushedTitleIOSTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(route.contentViewport).contentInset.bottom, keys, accuracy: 0.5)
         } else {
             XCTAssertNil(route.contentViewport)
-            XCTAssertEqual(cleared(), UIEdgeInsets(top: edges.top, left: edges.left, bottom: keys, right: edges.right),
+            // The keys' depth in the route's controller view, whose foot may lie below the window's
+            let depth = route.view.convert(route.view.bounds, to: nil).maxY - (874 - keys)
+            XCTAssertEqual(cleared(), UIEdgeInsets(top: edges.top, left: edges.left, bottom: depth, right: edges.right),
                            "the keys are the route's safe area")
-            XCTAssertEqual(route.node.bounds.height, size.height - (keys - edges.bottom), accuracy: 0.5, "its content root ends at the keys")
+            XCTAssertEqual(route.node.bounds.height, size.height - (depth - edges.bottom), accuracy: 0.5, "its content root ends at the keys")
         }
     }
 

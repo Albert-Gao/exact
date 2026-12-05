@@ -290,9 +290,10 @@ final class PushedNoticeIOSTests: XCTestCase {
         }
     }
 
-    /// A permanent flat-leaf banner (`box height=24 background-color="#ffd9b3"`, reaching nothing) above
-    /// `navigationScroll` stays a flat leaf and sits under the bar.
-    func testAPermanentFlatLeafAboveNavigationScrollClearsTheBar() throws {
+    /// A permanent banner (`box height=24 background-color="#ffd9b3"`) above `navigationScroll` lays out below the
+    /// bar, its colour reaching under it (LLP 1123 D13), and the list the route names stays its registration (the insets
+    /// model's rule 4).
+    func testAPermanentBannerAboveNavigationScrollClearsTheBar() throws {
         guard let scene = hostedWindowScene() else {
             throw missing("scene", "navigation bar geometry requires a hosted window scene")
         }
@@ -306,17 +307,13 @@ final class PushedNoticeIOSTests: XCTestCase {
         settle()
 
         let route = try XCTUnwrap(nav.topViewController as? RouteController)
-        let list = try XCTUnwrap(node("flat-list"))
+        let list = try XCTUnwrap(node("flat-list")), banner = try XCTUnwrap(node("flat-banner"))
         let barBottom = nav.navigationBar.convert(nav.navigationBar.bounds, to: nil).maxY
-        let flatChildIDs = session.presenter.flats.children(of: route.node.id) ?? []
-        let flatLeaves = flatChildIDs.compactMap { session.presenter.flats.leaves[$0] }
-        XCTAssertEqual(flatLeaves.count, 1, "banner remains a FlatLeaf directly under the route")
-        let banner = try XCTUnwrap(flatLeaves.first)
-        XCTAssertTrue(route.collapseScroll === list, "the list the route names is its registration (LLP 1123, the insets model's rule 4)")
-        let leafY = route.node.convert(banner.frame, to: nil).minY
-        XCTAssertEqual(leafY, barBottom, accuracy: 1.0, "flat leaf draws below the bar, not at y=0")
+        XCTAssertTrue(route.collapseScroll === list, "the list the route names is its registration")
+        XCTAssertEqual(banner.convert(banner.laidOutBox, to: nil).minY, barBottom, accuracy: 1.0, "the banner lays out below the bar, not at y=0")
+        XCTAssertEqual(banner.convert(banner.bounds, to: nil).minY, 0, accuracy: 1.0, "its colour reaches under the bar")
         XCTAssertEqual(list.convert(list.bounds, to: nil).minY, barBottom + 24, accuracy: 1.0,
-                       "list sits directly below the 24pt flat leaf")
+                       "list sits directly below the 24pt banner")
     }
 
     /// Level-1 large-title route where a notice mounts mid-push: notice clears the bar on every frame
