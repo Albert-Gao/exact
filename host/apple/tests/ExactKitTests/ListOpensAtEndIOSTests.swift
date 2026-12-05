@@ -41,7 +41,7 @@ final class ListOpensAtEndIOSTests: XCTestCase {
         session.presenter.press(try XCTUnwrap(view(session, "pick-thread")).id)
         until("the push lands, the transcript under the bar and its composer") {
             guard let list = view(session, "transcript"), list.window != nil else { return false }
-            return list.pageBand.top == 0 && list.pageBand.bottom > 0
+            return list.reach.top == 0 && list.reach.bottom > 0
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         XCTAssertGreaterThan(frames, 0, "frames were committed with the transcript in the window")

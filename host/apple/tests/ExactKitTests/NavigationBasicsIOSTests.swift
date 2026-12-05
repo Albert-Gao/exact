@@ -159,31 +159,6 @@ final class NavigationBasicsIOSTests: XCTestCase {
         XCTAssertTrue(hearsTouches(p.viewport) && !hearsTouches(p.documentMount), "light dismissal hears the document where it is")
     }
 
-    func testPageScrollDoesNotChangeRouteClearance() throws {
-        guard hostedWindowScene() != nil else {
-            throw missing("scene", "route clearance follows native bars independently of page scrolling")
-        }
-        let session = try fixture("page-scroll-clearance", plan: "EXACT_PUSHED_TITLE_PLAN"), p = session.presenter
-        // The visual policy keeps a route viewport that scrolls the route's whole page.
-        p.apply(wireBatch([["op": "props", "id": Int(try node(session, "app").id), "set": ["interactiveWidget": "resizes-visual"]]]))
-        try tapNode(session, "home-open-viewport")
-        XCTAssertEqual(Agent(session: session).clock(["settle": true])["settled"] as? Bool, true)
-        let nav = try XCTUnwrap(p.navigationHost.primaryNavigation)
-        let route = try XCTUnwrap(nav.topViewController as? RouteController)
-        let page = try XCTUnwrap(route.contentViewport)
-        bottomToolbar(nav, route, shown: true)
-        p.apply(wireBatch([["op": "content", "id": route.node.id, "w": route.node.bounds.width, "h": page.bounds.height + 200]]))
-        route.fitContentViewport()
-        let cover = try XCTUnwrap(p.navigationHost.covers[route.node.id]), clearance = route.bottomClearance
-        XCTAssertGreaterThan(clearance, 0)
-        XCTAssertGreaterThan(page.contentSize.height, page.bounds.height + 40)
-        page.setContentOffset(CGPoint(x: 0, y: 40), animated: false)
-        XCTAssertEqual(page.contentOffset.y, 40, accuracy: 0.5)
-        p.navigationHost.reportCovers()
-        XCTAssertEqual(p.navigationHost.covers[route.node.id], cover)
-        XCTAssertEqual(route.bottomClearance, clearance)
-    }
-
     /// A route's page viewport takes the route's `keyboardDismissMode` as the route's props commit, and gives it up as
     /// they clear it, while the owners' reports wait behind a slice and with no layout of the route in between
     /// (LLP 1115.000 D9.1).
@@ -896,36 +871,6 @@ final class NavigationBasicsIOSTests: XCTestCase {
         XCTAssertEqual(footer.convert(footer.bounds, to: detail.view).maxY, detail.view.bounds.maxY - detail.view.safeAreaInsets.bottom,
                        accuracy: 0.5, "the footer stays above the tab bar")
         XCTAssertNil(detail.contentScrollView(for: .bottom))
-    }
-
-    /// A route's closed menus and confirmations take no place in its flow, as
-    /// a browser lays out neither: one written after its scroller leaves the
-    /// scroller at the bottom edge (euxy's Patterns tab, clipped at the tab
-    /// bar by its sort menu and its "Restore factory presets?" dialog).
-    func testTopLayerBoxesAfterAScrollerLeaveItAtTheBottomEdge() {
-        let p = Presenter()
-        var next: UInt32 = 0
-        func box(_ parent: NodeView?, y: CGFloat, height: CGFloat, props: [String: String] = [:], scrolls: Bool = false) -> NodeView {
-            next += 1
-            let n = NodeView(id: next, kind: "view", presenter: p)
-            n.props = props
-            n.frame = CGRect(x: 0, y: y, width: 400, height: height)
-            if scrolls { n.style["overflow_y"] = .string("scroll"); n.syncScroll() }
-            parent?.container.addSubview(n)
-            return n
-        }
-        let route = box(nil, y: 0, height: 600)
-        _ = box(route, y: 0, height: 100)
-        // Closed, a top-layer box is covered whole: laid out at no size.
-        _ = box(route, y: 0, height: 0, props: ["popover": "auto"])
-        let scroller = box(route, y: 100, height: 500, scrolls: true)
-        let menu = box(route, y: 0, height: 0, props: ["popover": "auto"])
-        let dialog = box(route, y: 0, height: 0, props: ["semanticTag": "dialog"])
-        XCTAssertTrue(NavigationHost.bottomScroller(in: route, scale: 3) === scroller)
-        XCTAssertFalse(RouteGeometry.inFlow(menu))
-        XCTAssertFalse(RouteGeometry.inFlow(dialog))
-        _ = box(route, y: 0, height: 0)
-        XCTAssertNil(NavigationHost.bottomScroller(in: route, scale: 3), "a box in the flow after it still keeps the cover")
     }
 
     /// A route that paints no background shows what the web shows through

@@ -89,7 +89,6 @@ extension SearchLevelsIOSTests {
                 + "\(route.view.safeAreaInsets), insets \(list.adjustedContentInset), edge scroller \(route.edgeScroll?.props["testId"] ?? "none"), "
                 + "books box \(screen(books)), route node \(screen(route.node)) padding \(String(describing: route.node.kernelPadding)) content box \(route.node.contentBox()), "
                 + "cover \(String(describing: fixture.host.covers[route.node.id])), books cover \(String(describing: fixture.host.covers[books.id])), "
-                + "credit \(String(describing: route.node.style["inset_credit"])), search clearance \(route.searchBottomClearance), "
                 + "policy \(fixture.session.presenter.keyboardPolicy). \(fixture.searchFacts)"
             XCTAssertTrue(route.edgeScroll === books, "the route's list takes its foot. \(facts)", file: file, line: line)
             XCTAssertEqual(screen(list).maxY, foot, accuracy: 0.5, "the route's list runs to its foot. \(facts)", file: file, line: line)

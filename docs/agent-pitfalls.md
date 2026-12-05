@@ -52,9 +52,9 @@ This list holds what the [agent guide](contract-for-agents.md)'s rules don't mak
   segments and the window's size are the same at 180° and 90°. Fix: write a segment only where `exactViewport()`
   reports two, as the [foldables recipe](recipes/foldables.md) does. (A page in Safari on an iPhone
   Duo simulator, 2026-11-24.)
-- **A layout-region inset is not a page gutter.** The web can report zero
-  for `env(-exact-readable-content-corners-inset-left)` and its right-edge equivalent. Give reading
-  content ordinary padding inside the safe region, and bound a full-width
+- **A layout-region inset is not a page gutter.** The web gives no
+  `var(--exact-readable-content-corners-inset-left)` or its right-edge equivalent, so a reading
+  without a fallback is invalid there. Give reading content ordinary padding inside the safe region, and bound a full-width
   field with `box-sizing="border-box"`: its native padding and border otherwise
   extend beyond the authored width. (Duo Lab, 2026-11-04.)
 
@@ -776,7 +776,7 @@ This list holds what the [agent guide](contract-for-agents.md)'s rules don't mak
   the screen to its edges, and where it is translucent, or fades out, the page
   the route covers shows through. Fix, where the content itself must reach the
   screen's edges (a full-screen canvas, a camera, a map): put
-  `-exact-safe-area="none"` on the route and place its controls
+  `-exact-safe-area-ignore="container"` on the route and place its controls
   with `var(--exact-safe-area-inset-*)`, which still reads the route's insets.
   (Excord's image viewer, 2026-10-27; #759, iPhone 12 and iPhone 17 Pro
   simulators, iOS 27.0, 2026-11-16.)
@@ -830,40 +830,27 @@ This list holds what the [agent guide](contract-for-agents.md)'s rules don't mak
   `tabindex` is now an attribute on every element and module tag's box (LLP
   1088 D7.3), with no DOM-property alias. Fix: write `tabindex` (x2apps paint,
   2026-10-04).
-- **Under `viewport-fit="cover"`, a route clears its insets twice.** A route
-  is cleared of its whole safe area, the status bar and the home indicator
-  included (LLP 1123 D3), and the clearance adds to padding that does not read
-  the inset: `env(safe-area-inset-top)` on a header or a box inside the route adds
-  the status bar a second time. Fix: pad the route column itself with
-  `env()` or `var(--exact-safe-area-inset-*)` (credited, so it counts once), drop the
-  inner padding, or opt those edges out with `-exact-safe-area` on the route and keep
-  padding them yourself, as the web needs (`-exact-safe-area="left right"` for a page
-  whose boxes pad the sensor housing). On the web a route's bar pads by the top inset
-  itself, so a route with a bar that also pads its own top clears the status bar twice
-  there: leave that route's top to its bar. (Signal Clone, build 5; LLP 1123 D3,
+- **Under `viewport-fit="cover"`, `env()` padding inside a route clears the insets twice.** A
+  route is laid out in its content root, its area less its whole safe area, the status bar and the
+  home indicator included (LLP 1123 D3), so `env(safe-area-inset-top)` on a header or a box inside
+  the route adds the status bar a second time. Fix: drop the inner padding. To pad an edge yourself,
+  take it first: `-exact-safe-area-ignore="container left right"` on the route, and
+  `padding-left="var(--exact-safe-area-inset-left)"` on the boxes that hold content. On the web a
+  route's bar pads by the top inset itself, so a route with a bar that also pads its own top clears
+  the status bar twice there: leave that route's top to its bar. (Signal Clone, build 5; LLP 1123 D3,
   2026-11-12.)
-- **A route placed by its own side inset does not settle on iOS.** Where a side
-  inset is not zero (a landscape iPhone), a route with
-  `left="var(--exact-safe-area-inset-left)"` is laid out again and again: past the
-  sensor housing with its content cleared of the housing a second time, then at the
-  screen's edge with nothing cleared. Cause: inside a route the inset is the route's
-  own, what of the housing reaches its box (LLP 1123 D9), so moving the route past
-  the housing takes away the inset that moved it, and moving back restores it. Fix:
-  leave the route at the edge (`left=0`, or `inset=0`), where the host clears its
-  sides; to write that clearance yourself, pad the route there with the inset
-  (`padding-left="var(--exact-safe-area-inset-left)"`, credited, so it counts once).
-  (An iPhone 17 Pro simulator, iOS 26.5, 2026-12-03.)
 - **A full-bleed picture stops at an iPhone Duo's side bar.** A hero under
   `navigationBar="transparent"` filled the width on an upright phone; on an unfolded
   Duo it stopped 84 points short of the right edge, with a strip of the page's colour
   beside the status bar. Cause: a route clears its sides as it clears its bars (LLP
-  1123 D3), and a picture is content. Fix: `-exact-safe-area="left right"` on the
-  route, and `var(--exact-safe-area-inset-left)` and `-right` as padding on the boxes
-  that hold text and controls, so the picture and the backgrounds reach the edge and
+  1123 D3), and a picture is content. Fix: `-exact-safe-area-ignore="container left right"`
+  on the route, and `var(--exact-safe-area-inset-left)` and `-right` as padding on the
+  boxes that hold text and controls, so the picture and the backgrounds reach the edge and
   the words stay inside. The opposite mistake has the same repair: a route that says
-  `-exact-safe-area="none"` for a colour that fills the screen, and pads only the top
-  and bottom, draws its words under the side bar; the build names that one
-  (`lower-safe-area-unpadded`). (On View, 2026-11-29.)
+  `-exact-safe-area-ignore="container"` for a colour that fills the screen, and pads only
+  the top and bottom, draws its words under the side bar. Both show only where a side
+  inset is not zero: check on an unfolded iPhone Duo or a phone held sideways. (On View,
+  2026-11-29.)
 - **A banner at the root of a tabbed app stays under the status bar on iOS.** A
   root-level `position="absolute" top=0` box padded with `env(safe-area-inset-top)`
   is drawn at y 0, and one at `top="calc(env(safe-area-inset-top) + 8px)"` at y 8.

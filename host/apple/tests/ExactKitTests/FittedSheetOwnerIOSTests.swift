@@ -83,7 +83,7 @@ final class FittedSheetOwnerIOSTests: XCTestCase {
         session.presenter.views.values.contains { $0.props["testId"] == "unsettled-\(id)" }
     }
 
-    /// Pure `fit-content` under `ownerLayout`: skips legacy `content` ops (`fitContentHeight == nil`),
+    /// Pure `fit-content`: the kernel emits no `content` op for it (`fitContentHeight == nil`),
     /// settles on first presentation at its content height, publishes `AtMost(basis)`, follows content
     /// growth/shrinkage, and clears back to `.size(...)` when `navigationDetent` leaves `fit-content`.
     func testFitContentSheetSettlesOnFirstPresentationAndFollowsContent() throws {
@@ -94,7 +94,7 @@ final class FittedSheetOwnerIOSTests: XCTestCase {
         let presented = try XCTUnwrap(sheet() as? ModalController)
         let controller = try XCTUnwrap(presented.sheetPresentationController)
         let route = try node(session, "route-fit")
-        XCTAssertNil(route.fitContentHeight, "under ownerLayout, emit_fitted emits no legacy content op")
+        XCTAssertNil(route.fitContentHeight, "emit_fitted emits no content op")
         if let window = self.window {
             XCTAssertNil(ReadableWidthIOS.view(in: window), "fitted inputs must never attach a ReadableWidthIOS probe directly to UIWindow")
         }
@@ -384,7 +384,7 @@ final class FittedSheetOwnerIOSTests: XCTestCase {
         XCTAssertEqual(detent(), 220, "fitted detent stays 220pt after keyboard dismisses")
     }
 
-    /// `<dialog navigationDetent="fit-content large">` under `ownerLayout`: skips legacy `content` ops
+    /// `<dialog navigationDetent="fit-content large">`: the kernel emits no `content` op for it
     /// and resolves via `FittedSheetTransaction`, following content growth from 100 to 300.
     func testDialogFitContentLargeUnderOwnerLayout() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "UIKit resolves dialog sheets in a scene window") }
@@ -393,7 +393,7 @@ final class FittedSheetOwnerIOSTests: XCTestCase {
         p.dialogCommand("showModal", "fitted-rests")
         until("fitted dialog presented") { self.sheet() != nil && !p.menus.inTransition }
         let dialog = try XCTUnwrap(p.views.values.first { $0.props["id"] == "fitted-rests" })
-        XCTAssertNil(dialog.fitContentHeight, "under ownerLayout, emit_fitted emits no legacy content op for dialog")
+        XCTAssertNil(dialog.fitContentHeight, "emit_fitted emits no content op for the dialog")
         let controller = try XCTUnwrap(sheet()?.sheetPresentationController)
         let fitted = try XCTUnwrap(controller.detents.first)
         XCTAssertEqual(controller.selectedDetentIdentifier, fitted.identifier)
@@ -412,7 +412,7 @@ final class FittedSheetOwnerIOSTests: XCTestCase {
     }
 
     /// `<dialog navigationDetent="fit-content large">` with a lifted `<header>` bar and a layout-margin
-    /// reader under `ownerLayout`: covers the header synchronously so bar height is never double-counted,
+    /// reader: covers the header synchronously so bar height is never double-counted,
     /// supplies UIKit's `OwnerUpdateIOS` (margins/chain/windowMap with zero band), publishes `AtMost`,
     /// and follows content growth.
     func testBarredDialogFitContentWithReaderDoesNotDoubleCountHeader() throws {

@@ -151,6 +151,10 @@ bun exact.mjs lock
 bun exact.mjs contract build app.contract --json --errors-only
 ```
 
+Since 2026-12-05 the build refuses the earlier safe-area forms (`-exact-safe-area`,
+`env(-exact-<region>-inset-*)`, `-exact-scroll-edge-effect`) and names each replacement; the
+[safe-areas recipe](recipes/safe-areas.md) lists them and what reads differently.
+
 Since 2026-10-16, Snapback mutation sources with a bool `ok` field return
 `{ok: true}` on success. Replace `return {ok: false}` replies with
 `throw refused({code: 'FULL', message: 'No room'})`, importing `refused` from

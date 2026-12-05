@@ -95,41 +95,5 @@ final class EdgeEffectFormsIOSTests: XCTestCase {
         XCTAssertEqual(try effects(d), ["hidden automatic", "automatic", "hard", "automatic"])
     }
 
-    /// An edge whose effect the scroller hides has no control bars (LLP 1131 D2), and the other edge's are still found;
-    /// whether that edge is banded is the bands' rule (`PageEdgesIOSTests`). The retired `none` hides both edges, so
-    /// neither has any.
-    func testAHiddenEdgeHasNoControlBars() {
-        let p = Presenter()
-        p.apply(wireBatch([
-            ["op": "create", "id": 1, "kind": "view"],
-            ["op": "create", "id": 2, "kind": "view"],
-            ["op": "create", "id": 3, "kind": "button"],
-            ["op": "create", "id": 4, "kind": "scroll", "props": ["flexGrows": "true"]],
-            ["op": "create", "id": 5, "kind": "view"],
-            ["op": "create", "id": 6, "kind": "button"],
-            ["op": "children", "id": 2, "ids": [3]],
-            ["op": "children", "id": 5, "ids": [6]],
-            ["op": "children", "id": 1, "ids": [2, 4, 5]],
-            ["op": "roots", "ids": [1]]
-        ]))
-        let route = p.views[1]!, head = p.views[2]!, list = p.views[4]!, foot = p.views[5]!
-        route.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        head.frame = CGRect(x: 0, y: 0, width: 402, height: 50)
-        list.frame = CGRect(x: 0, y: 50, width: 402, height: 774)
-        foot.frame = CGRect(x: 0, y: 824, width: 402, height: 50)
-        let bars = { (top: Bool) in ControlBars(p).bars(of: list, in: route, top: top).map { $0.map(\.id) } }
-        XCTAssertEqual(bars(true), [head.id])
-        XCTAssertEqual(bars(false), [foot.id])
-        list.style[hidden] = .number(Double(top))
-        XCTAssertNil(bars(true), "the hidden top has none")
-        XCTAssertEqual(bars(false), [foot.id], "the bottom's bar is still found")
-        list.style[hidden] = .number(Double(bottom))
-        XCTAssertEqual(bars(true), [head.id])
-        XCTAssertNil(bars(false))
-        list.style[hidden] = nil
-        list.style["scroll_edge_effect"] = .string("none")
-        XCTAssertNil(bars(true))
-        XCTAssertNil(bars(false))
-    }
 }
 #endif

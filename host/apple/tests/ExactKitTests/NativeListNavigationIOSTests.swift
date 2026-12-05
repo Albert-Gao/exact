@@ -245,10 +245,10 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertEqual(plain.contentInsetAdjustmentBehavior, .never)
         XCTAssertEqual(collection.contentInsetAdjustmentBehavior, .automatic)
         collection.contentInset.bottom = 40
-        XCTAssertTrue(RouteGeometry.ownedChanges(collection, of: node, insetByUIKit: true).isEmpty, "the collection retains its Exact-owned delegate and native footer insets")
+        XCTAssertTrue(RouteGeometry.ownedChanges(collection, of: node).isEmpty, "the collection retains its Exact-owned delegate and native footer insets")
         let changedDelegate = NativeDelegate()
         collection.delegate = changedDelegate
-        XCTAssertTrue(RouteGeometry.ownedChanges(collection, of: node, insetByUIKit: true).contains("delegate"), "a hatch replacing that delegate is detected")
+        XCTAssertTrue(RouteGeometry.ownedChanges(collection, of: node).contains("delegate"), "a hatch replacing that delegate is detected")
         collection.delegate = delegate
         node.scrollOrigin = 123
         collection.removeFromSuperview()

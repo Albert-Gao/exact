@@ -240,11 +240,11 @@ final class PadBarIOSTests: XCTestCase {
         from.field?.resignFirstResponder()
         setKeyboard(p, top: nil)
         waitFor("the drawing band and its background leave with the keyboard") {
-            p.keyboardTop == nil && p.views.values.first { $0.props["testId"] == "content" }?.pageBand.bottom == 0
+            p.keyboardTop == nil && p.views.values.first { $0.props["testId"] == "content" }?.reach.bottom == 0
                 && view.backgroundColor?.resolvedColor(with: view.traitCollection) == canvas.resolvedColor(with: view.traitCollection)
         }
         XCTAssertEqual(view.backgroundColor?.resolvedColor(with: view.traitCollection), canvas.resolvedColor(with: view.traitCollection))
-        XCTAssertEqual(try node("content").pageBand.bottom, 0, "the accessory inset leaves with the keyboard")
+        XCTAssertEqual(try node("content").reach.bottom, 0, "the accessory inset leaves with the keyboard")
     }
 
     private var keysFrame: CGRect?

@@ -842,7 +842,7 @@ final class ElementScrollTests: XCTestCase {
         sv.contentOffset = .zero
         p.scrollElementIntoView(["owner-cleared-target", "start", "nearest", "instant"])
         XCTAssertEqual(sv.contentOffset.y, targetYInScroll - cleared.top, accuracy: 1.0,
-                       "aligns target start below ownerCleared.top instead of reading legacy insetsNoTop")
+                       "aligns target start below ownerCleared.top")
 
         // Adding content-only `implicitRevealRoom` extends scroll range without shrinking the alignment port.
         sv.implicitRevealRoom = 120

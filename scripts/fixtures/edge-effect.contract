@@ -27,7 +27,7 @@ component EdgeEffect
                 header
                   text (e.name == "large" ? "Large" : (e.name == "mixed" ? "Mixed" : "Inline")) role="heading" aria-level=(e.name == "inline" ? 2 : 1)
                 if e.name == "mixed"
-                  scroll id="document-mixed" testId="document-mixed" -exact-scroll-edge-effect="soft" flex=1 min-height=0
+                  scroll id="document-mixed" testId="document-mixed" -exact-scroll-edge-effect-style="top right bottom left soft" flex=1 min-height=0
                     scroll id="content-mixed" testId="content-mixed" height=200 max-height=200
                       text "An inner scroller"
                       text "More inner content" margin-top=500
@@ -43,7 +43,7 @@ component EdgeEffect
                             row padding=16
                               text `${pane} row ${r}` margin-left="var(--exact-safe-area-inset-right)" testId=`${pane}-row-${r}`
                 else
-                  scroll id=`content-${e.name}` testId=`content-${e.name}` -exact-scroll-edge-effect=(e.name == "large" ? "soft" : none) flex=1 min-height=0 refresh=reload refreshing=false
+                  scroll id=`content-${e.name}` testId=`content-${e.name}` -exact-scroll-edge-effect-style=(e.name == "large" ? "top right bottom left soft" : none) flex=1 min-height=0 refresh=reload refreshing=false
                     if e.name == "large"
                       column position="sticky" top=0 z-index=1 padding="8px 16px"
                         text "Pinned"

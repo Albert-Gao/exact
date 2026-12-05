@@ -931,8 +931,8 @@ component Scan
         object-fit="cover"
         flex=1
         min-height=0
-        margin-left="max(space.md, env(-exact-layout-margins-inset-left))"
-        margin-right="max(space.md, env(-exact-layout-margins-inset-right))"
+        margin-left="max(space.md, var(--exact-layout-margins-inset-left))"
+        margin-right="max(space.md, var(--exact-layout-margins-inset-right))"
         border-radius="radius.lg"
         corner-shape="-exact-continuous"
         overflow="hidden"

@@ -56,12 +56,12 @@ component BarInsets
           column navigationKey=`${e.id}` navigationPresentation="modal" testId="sheet" display="flex" flex-direction="column"
             column height="var(--exact-safe-area-inset-bottom)" testId="sheet-probe"
         if e.name == "cover"
-          column navigationKey=`${e.id}` navigationPresentation="fullscreen" navigationBar="none" testId="cover" position="absolute" inset=0 -exact-safe-area="none" background-color="Canvas"
+          column navigationKey=`${e.id}` navigationPresentation="fullscreen" navigationBar="none" testId="cover" position="absolute" inset=0 -exact-safe-area-ignore="container" background-color="Canvas"
             row testId="cover-bar" padding-top="var(--exact-safe-area-inset-top)" height=44 align-items="center"
               button press=back testId="close-cover"
                 text "Close"
         if e.name == "coverNav"
-          column navigationKey=`${e.id}` navigationPresentation="fullscreen" testId="cover-nav" position="absolute" inset=0 -exact-safe-area="none" background-color="Canvas"
+          column navigationKey=`${e.id}` navigationPresentation="fullscreen" testId="cover-nav" position="absolute" inset=0 -exact-safe-area-ignore="container" background-color="Canvas"
             header
               text "Modal Bar" role="heading" aria-level=1
               button press=back testId="close-cover-nav"

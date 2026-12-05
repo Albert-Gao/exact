@@ -76,7 +76,7 @@ final class NavigationBootIOSTests: XCTestCase {
             var values = [f.minX, f.minY, f.width, f.height] + inset(node.safeAreaInsets)
             if let scroll = node.scrollView {
                 let frame = scroll.convert(scroll.bounds, to: view)
-                values += [frame.minX, frame.minY, frame.width, frame.height] + inset(scroll.safeAreaInsets) + inset(node.pageBand)
+                values += [frame.minX, frame.minY, frame.width, frame.height] + inset(scroll.safeAreaInsets) + inset(node.reach)
                 values += inset(scroll.contentInset) + inset(scroll.adjustedContentInset)
                 values += [scroll.contentOffset.x, scroll.contentOffset.y, scroll.contentSize.width, scroll.contentSize.height]
             }
@@ -816,7 +816,7 @@ final class NavigationBootIOSTests: XCTestCase {
         XCTAssertEqual(deferred, ["viewWillAppear:", "viewIsAppearing:", "viewDidAppear:"])
     }
 
-    func testControlBandsAndTabScrollerMatchTheSynchronousFirstCommit() throws {
+    func testControlRowsAndTabScrollerMatchTheSynchronousFirstCommit() throws {
         guard hostedWindowScene() != nil else { throw missing("scene", "the boot owner needs a visible scene") }
         for key in ["BOOT_CONTROL_TOP", "BOOT_CONTROL_BOTTOM", "BOOT_CONTROL_TAB"] {
             var snapshots: [([UInt32: [CGFloat]], Data, [String], [String])] = []
@@ -834,12 +834,6 @@ final class NavigationBootIOSTests: XCTestCase {
                 XCTAssertTrue(LiftTarget.container(of: list) === route.surface)
                 XCTAssertTrue(nav.contentScrollView(of: route) === list.scrollView)
                 if let holder {
-                    route.ridingBars = [list]
-                    route.rideBars()
-                    XCTAssertEqual(list.controlRide, node.convert(CGPoint(x: 0, y: route.surface.safeAreaInsets.top), from: route.surface).y)
-                    route.ridingBars = []
-                    list.controlRide = 0
-                    list.applyTransform()
                     for edge in [NSDirectionalRectEdge.top, .bottom] {
                         XCTAssertTrue(holder.contentScrollView(for: edge) === route.contentScrollView(for: edge), key + " physical owner edge selection")
                     }
@@ -869,7 +863,6 @@ final class NavigationBootIOSTests: XCTestCase {
                 attachment.lifetime = .keepAlways
                 add(attachment)
                 if !synchronous {
-                    XCTAssertTrue(list.pageBand.top > 0 || list.pageBand.bottom > 0, "the ordinary controls must band the scroller")
                     nav.finishBootOwner()
                     XCTAssertTrue(nav.activeRoute?.node === node)
                     XCTAssertEqual(geometry, self.geometry(session), key)
@@ -1105,7 +1098,7 @@ final class NavigationBootIOSTests: XCTestCase {
 
     func testPaddedFirstScrollerMatchesTheSynchronousFirstCommit() throws {
         guard hostedWindowScene() != nil else { throw missing("scene", "the regression needs the mounted first tree") }
-        var snapshots: [([UInt32: [CGFloat]], Data, [CGFloat]?)] = []
+        var snapshots: [([UInt32: [CGFloat]], Data, UIEdgeInsets?)] = []
         for synchronous in [false, true] {
             beginTransaction()
             let session = try fixture("BOOT_PADDED", rotatable: synchronous), nav = session.presenter.navigationHost
@@ -1113,8 +1106,8 @@ final class NavigationBootIOSTests: XCTestCase {
             let route = try XCTUnwrap(nav.activeRoute), list = try XCTUnwrap(route.collapseScroll?.scrollView)
             let safe = route.surface.safeAreaInsets
             XCTAssertEqual(list.contentInset.top > 0, safe.top > 0, "authored padding adds clearance below the status bar")
-            let values = geometry(session), local = nav.localInsets.wanted[route.node.id]
-            XCTAssertEqual(local, [safe.top, safe.right, safe.bottom, safe.left])
+            let values = geometry(session), local = session.presenter.owners.toldUpdates[route.node.id]?.band
+            XCTAssertEqual(local, safe, "the route's band is its safe area")
             commitTransaction()
             CATransaction.flush()
             XCTAssertNotNil(session.firstDrawMs)

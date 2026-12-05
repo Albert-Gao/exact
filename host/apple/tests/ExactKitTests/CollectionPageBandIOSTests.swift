@@ -102,7 +102,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
             ["op": "content", "id": 1, "w": 300, "h": 1020]
         ]))
         let node = try XCTUnwrap(p.views[1]), scroll = try XCTUnwrap(node.scroll)
-        node.setPageBand(UIEdgeInsets(top: 60, left: 0, bottom: 30, right: 0))
+        node.setReach(UIEdgeInsets(top: 60, left: 0, bottom: 30, right: 0))
         // What the list draws through, with no reach, is the page band (LLP 1123 D13's `scrollDrawnThrough`)
         XCTAssertEqual(node.scrollDrawnThrough(scroll), UIEdgeInsets(top: 60, left: 0, bottom: 30, right: 0))
         let rest = scroll.contentOffset.y
@@ -125,7 +125,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         p.listHost.correct(1, top: -80, extent: 1000)
         XCTAssertEqual(scroll.contentOffset.y, rest)
         p.listHost.beginBatch(wireBatch([]))
-        node.setPageBand(UIEdgeInsets(top: 80, left: 0, bottom: 30, right: 0))
+        node.setReach(UIEdgeInsets(top: 80, left: 0, bottom: 30, right: 0))
         p.listHost.endBatch()
         XCTAssertEqual(scroll.contentOffset.y, rest - 20, "a growing band keeps the content's resting place")
         XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).offset, -100)
@@ -133,7 +133,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         // control bars: the bar's inset leaves as the band takes its place)
         // keeps the list at its top, the new band's.
         p.listHost.beginBatch(wireBatch([]))
-        node.setPageBand(UIEdgeInsets(top: 120, left: 0, bottom: 30, right: 0))
+        node.setReach(UIEdgeInsets(top: 120, left: 0, bottom: 30, right: 0))
         scroll.contentInset.top -= 10
         p.listHost.endBatch()
         XCTAssertEqual(scroll.contentOffset.y, -scroll.adjustedContentInset.top, "at the top, not 40 points into the list")
@@ -156,7 +156,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         ]))
         let node = try XCTUnwrap(p.views[1]), scroll = try XCTUnwrap(node.scroll)
         XCTAssertEqual(p.listHost.entries[1]?.snapshot.horizontal, true)
-        node.setPageBand(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
+        node.setReach(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
         XCTAssertEqual(scroll.adjustedContentInset.top, 60, "the band's inset")
         // With no reach the band is port across and no inset of the batch's, as for a vertical list
         XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).portCross, 260)
@@ -201,100 +201,6 @@ final class CollectionPageBandIOSTests: XCTestCase {
         XCTAssertEqual(p.listHost.portInsets(1), [0, 30])
     }
 
-    func testABandUnderRidingBarsMovesTheBatchsStartByTheBandAlone() throws {
-        let p = Presenter()
-        p.viewport.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        defer { p.reset() }
-        let (node, scroll) = try reachedList(in: p, axis: "y", reach: .zero)
-        p.apply(wireBatch([["op": "content", "id": 1, "w": 300, "h": 2000]]))
-        node.setPageBand(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
-        let top = { scroll.contentOffset.y + node.scrollTopInset(scroll) }
-        scroll.contentOffset.y = 100 - node.scrollTopInset(scroll)
-        XCTAssertEqual(top(), 100)
-        // A band 20 points deeper mid-batch whose inset grows 40, riding bars' depth with it (`NavigationHost`'s
-        // `riders`): the list's offset moves by the band, the native one by the inset
-        p.listHost.beginBatch(wireBatch([]))
-        node.setPageBand(UIEdgeInsets(top: 80, left: 0, bottom: 0, right: 0), inset: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0))
-        p.listHost.endBatch()
-        XCTAssertEqual(top(), 100, "the batch kept `scrollTop`")
-        XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).offset, 20)
-    }
-
-    func testABandMidBatchLeavesARowListsStart() throws {
-        let p = Presenter()
-        p.viewport.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        defer { p.reset() }
-        let (node, scroll) = try reachedList(in: p, axis: "x", reach: .zero)
-        p.apply(wireBatch([["op": "content", "id": 1, "w": 2000, "h": 200]]))
-        scroll.contentOffset.x = 100
-        // A plain band: the batch keeps no start, but a row correction counts from it
-        p.listHost.beginBatch(wireBatch([]))
-        node.setPageBand(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
-        p.listHost.shift(1, by: 10, extent: 2000, from: p.listHost.entries[1]?.batchStart)
-        p.listHost.endBatch()
-        XCTAssertEqual(scroll.contentOffset.x, 110, "a band moves nothing along a row list")
-        // A band under riding bars: the batch keeps the start
-        scroll.contentOffset.x = 100
-        p.listHost.beginBatch(wireBatch([]))
-        node.setPageBand(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0), inset: UIEdgeInsets(top: 80, left: 0, bottom: 0, right: 0))
-        p.listHost.endBatch()
-        XCTAssertEqual(scroll.contentOffset.x, 100)
-    }
-
-    func testAListAtItsTopOverABorderStaysThereAsABatchDeepensItsBand() throws {
-        let p = Presenter()
-        p.viewport.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        defer { p.reset() }
-        let (node, scroll) = try reachedList(in: p, axis: "y", reach: .zero)
-        // Its port above the padding's start, over a 20-point top border, where `geometry`'s offset is clamped
-        p.apply(wireBatch([["op": "content", "id": 1, "w": 300, "h": 2000], contentOp(1, 300, 200, padding: [0, 0, 0, 0], border: [20, 0, 0, 0])]))
-        node.setPageBand(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0))
-        let top = { scroll.contentOffset.y + node.scrollTopInset(scroll) }
-        XCTAssertEqual(top(), 0)
-        p.listHost.beginBatch(wireBatch([]))
-        node.setPageBand(UIEdgeInsets(top: 80, left: 0, bottom: 0, right: 0), inset: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0))
-        p.listHost.endBatch()
-        XCTAssertEqual(top(), 0)
-    }
-
-    func testTheBatchsStartFollowsTheListsOffsetAcrossABandAndAReach() throws {
-        let p = Presenter()
-        p.viewport.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        defer { p.reset() }
-        let (node, scroll) = try reachedList(in: p, axis: "y", reach: .zero)
-        // A list that fits, under a 20-point top border
-        p.apply(wireBatch([contentOp(1, 300, 200, padding: [0, 0, 0, 0], border: [20, 0, 0, 0])]))
-        let start = { try XCTUnwrap(p.listHost.entries[1]?.batchStart) }, offset = { try XCTUnwrap(p.listHost.geometry(1)).offset }
-        p.listHost.beginBatch(wireBatch([]))
-        // A band under riding bars takes the list to its new end, which `geometry` holds at the padding's start
-        node.setPageBand(UIEdgeInsets(top: 60, left: 0, bottom: 0, right: 0), inset: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0))
-        XCTAssertEqual(try start(), try offset(), accuracy: 0.5, "the band")
-        // A reach deeper than the band, inside the inset, moves what the list draws through and not the native offset
-        let native = scroll.contentOffset
-        node.setReach(UIEdgeInsets(top: 80, left: 0, bottom: 0, right: 0))
-        XCTAssertEqual(scroll.contentOffset, native)
-        XCTAssertEqual(try start(), try offset(), accuracy: 0.5, "the reach")
-        p.listHost.endBatch()
-    }
-
-    func testAnEndFollowingListStaysAtItsEndAsTheSwitchHelperDeepensItsInsetInABatch() throws {
-        let p = Presenter()
-        p.viewport.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
-        defer { p.reset() }
-        let (node, scroll) = try reachedList(in: p, axis: "y", reach: .zero)
-        p.apply(wireBatch([["op": "content", "id": 1, "w": 300, "h": 2000], ["op": "props", "id": 1, "set": ["scrollFollowEnd": "true"]]]))
-        let list = try XCTUnwrap(scroll as? ScrollView), end = { list.end(under: list.adjustedContentInset) }
-        list.contentOffset.y = end()
-        list.kept(under: list.adjustedContentInset)
-        XCTAssertTrue(list.restsAtEnd)
-        // An 82-point top inset set through the switch helper, standing in for joining UIKit's adjustment under a bar:
-        // the helper keeps the end, and the batch's start moves with it, so the batch keeps it too
-        p.listHost.beginBatch(wireBatch([]))
-        node.keepingScrollTop(of: list) { list.contentInset.top += 82 }
-        p.listHost.endBatch()
-        XCTAssertEqual(list.contentOffset.y, end(), accuracy: 0.5)
-    }
-
     /// A reopened conversation's transcript as its route first appears: the list opens at its end, then its port grows,
     /// a bar's inset comes, reach grows its frame under the bar keeping CSS `scrollTop`, and a page band takes the
     /// composer's depth at its foot. Each writer moves the offset, and each layout keeps the end from the one fact the
@@ -322,7 +228,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         list.layoutIfNeeded()
         XCTAssertEqual(list.contentOffset.y, end(), accuracy: 0.5, "reach")
         // A page band at its foot, as the composer's
-        node.setPageBand(UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
+        node.setReach(UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
         list.layoutIfNeeded()
         XCTAssertEqual(list.contentOffset.y, end(), accuracy: 0.5, "the page band")
         // A batch whose insets changed keeps the end, not the start it began with
@@ -371,7 +277,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         node.content.height += 500
         node.fitScroll()
         XCTAssertEqual(list.contentSize.height, 2500)
-        node.setPageBand(UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
+        node.setReach(UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
         XCTAssertEqual(footEdge(), edge, accuracy: 0.5, "the band")
         p.listHost.endBatch()
         XCTAssertEqual(footEdge(), edge, accuracy: 0.5, "the batch")
@@ -456,7 +362,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         node.content.height -= 50
         node.fitScroll()
         XCTAssertTrue(list.restsAtEnd, "the shrunk content's end is where it rests")
-        node.setPageBand(UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
+        node.setReach(UIEdgeInsets(top: 0, left: 0, bottom: 69, right: 0))
         list.layoutIfNeeded()
         XCTAssertEqual(list.contentOffset.y, end(), accuracy: 0.5)
     }

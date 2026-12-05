@@ -6,8 +6,7 @@ import XCTest
 
 /// Regression tests for #2055: a row mounted above a pushed route's `navigationScroll`
 /// while UIKit's push animation is still running must lay out under the navigation bar
-/// from its first frame, never at y = 0 under the status bar. Also covers flat-leaf
-/// transparency in top/bottom scroll-edge selection (`collapse`, `topScroller`, `bottomScroller`).
+/// from its first frame, never at y = 0 under the status bar.
 final class PushedNoticeIOSTests: XCTestCase {
     private var window: UIWindow?
     private var session: ExactSession?
@@ -370,103 +369,6 @@ final class PushedNoticeIOSTests: XCTestCase {
         XCTAssertTrue(largeTitleShows("Large"), "large title remains visible after notice clears collapseScroll")
     }
 
-    /// Flat-leaf transparency unit tests for `topScroller` and `bottomScroller` (no window scene needed).
-    func testTopAndBottomScrollerRespectFlatLeafSiblings() throws {
-        let p = Presenter()
-        // Positive control: scroller alone inside neutral wrapper resolves for both topScroller and bottomScroller.
-        p.apply(wireBatch([
-            ["op": "create", "id": 1, "kind": "view"],
-            ["op": "create", "id": 3, "kind": "view", "style": ["overflow_y": "scroll"]],
-            ["op": "frame", "id": 1, "x": 0.0, "y": 0.0, "w": 400.0, "h": 600.0],
-            ["op": "frame", "id": 3, "x": 0.0, "y": 0.0, "w": 400.0, "h": 600.0],
-            ["op": "children", "id": 1, "ids": [3]],
-            ["op": "roots", "ids": [1]],
-        ]))
-        let wrapper1 = try XCTUnwrap(p.views[1])
-        let scroller1 = try XCTUnwrap(p.views[3])
-        XCTAssertNotNil(scroller1.scrollView, "scroller must have a physical UIScrollView")
-        XCTAssertIdentical(NavigationHost.topScroller(wrapper1, target: scroller1), scroller1,
-                           "control: scroller alone resolves via topScroller")
-        XCTAssertIdentical(NavigationHost.bottomScroller(in: wrapper1, scale: 3), scroller1,
-                           "control: scroller alone resolves via bottomScroller")
-
-        // Out-of-flow siblings (`display: none` and `position: absolute`) before scroller do not block
-        // topScroller or bottomScroller; a nested absolute FlatLeaf also reports `isInFlow == false`.
-        p.apply(wireBatch([
-            ["op": "create", "id": 5, "kind": "view", "style": ["background_color": [255, 217, 179, 255], "display": "none"]],
-            ["op": "create", "id": 6, "kind": "view", "style": ["background_color": [255, 217, 179, 255], "position_type": "absolute"]],
-            ["op": "frame", "id": 5, "x": 0.0, "y": 0.0, "w": 400.0, "h": 24.0],
-            ["op": "frame", "id": 6, "x": 0.0, "y": 0.0, "w": 400.0, "h": 24.0],
-            ["op": "children", "id": 1, "ids": [5, 6, 3]],
-        ]))
-        XCTAssertIdentical(NavigationHost.topScroller(wrapper1, target: scroller1), scroller1,
-                           "out-of-flow siblings are ignored by topScroller")
-        XCTAssertIdentical(NavigationHost.bottomScroller(in: wrapper1, scale: 3), scroller1,
-                           "out-of-flow siblings are ignored by bottomScroller")
-        p.apply(wireBatch([
-            ["op": "create", "id": 7, "kind": "view", "style": ["background_color": [255, 217, 179, 255]]],
-            ["op": "create", "id": 8, "kind": "view", "style": ["background_color": [255, 217, 179, 255], "position_type": "absolute"]],
-            ["op": "frame", "id": 7, "x": 0.0, "y": 0.0, "w": 400.0, "h": 24.0],
-            ["op": "frame", "id": 8, "x": 0.0, "y": 0.0, "w": 40.0, "h": 24.0],
-            ["op": "children", "id": 7, "ids": [8]],
-            ["op": "children", "id": 1, "ids": [7, 3]],
-        ]))
-        XCTAssertTrue(p.flats.isFlat(7), "flat box 7 stays a FlatLeaf")
-        XCTAssertTrue(p.flats.isFlat(8), "nested absolute child 8 stays a FlatLeaf")
-        XCTAssertEqual(p.flats.leaves[7]?.isInFlow, true)
-        XCTAssertEqual(p.flats.leaves[8]?.isInFlow, false)
-
-        // Case 1: in-flow flat leaf above scroller inside a neutral wrapper -> topScroller is nil.
-        p.apply(wireBatch([
-            ["op": "create", "id": 2, "kind": "view", "style": ["background_color": [255, 217, 179, 255]]],
-            ["op": "frame", "id": 2, "x": 0.0, "y": 0.0, "w": 400.0, "h": 24.0],
-            ["op": "frame", "id": 3, "x": 0.0, "y": 24.0, "w": 400.0, "h": 576.0],
-            ["op": "children", "id": 1, "ids": [2, 3]],
-        ]))
-        XCTAssertTrue(p.flats.isFlat(2), "node 2 stays a FlatLeaf")
-        XCTAssertEqual(p.flats.leaves[2]?.isInFlow, true)
-        XCTAssertNil(NavigationHost.topScroller(wrapper1, target: scroller1),
-                     "a flat leaf before a scroller prevents topScroller")
-
-        // Case 2: flat leaf beside scroller in a row (before scroller so bottomScroller reaches its
-        // sibling-overlap check, and after scroller so topScroller reaches its sibling-overlap check).
-        p.apply(wireBatch([
-            ["op": "frame", "id": 2, "x": 200.0, "y": 0.0, "w": 200.0, "h": 600.0],
-            ["op": "frame", "id": 3, "x": 0.0, "y": 0.0, "w": 200.0, "h": 600.0],
-            ["op": "children", "id": 1, "ids": [3, 2]],
-        ]))
-        XCTAssertTrue(p.flats.isFlat(2), "node 2 stays flat beside scroller")
-        XCTAssertNil(NavigationHost.topScroller(wrapper1, target: scroller1),
-                     "a flat leaf beside a scroller prevents topScroller")
-        p.apply(wireBatch([
-            ["op": "children", "id": 1, "ids": [2, 3]],
-        ]))
-        XCTAssertNil(NavigationHost.bottomScroller(in: wrapper1, scale: 3),
-                     "a flat leaf before and overlapping a scroller prevents bottomScroller")
-
-        // Case 3 & 4: trailing flat leaf (34pt and 0pt) matches a NodeView footer twin.
-        p.apply(wireBatch([
-            ["op": "create", "id": 4, "kind": "view", "props": ["testId": "view-footer"], "style": ["background_color": [255, 217, 179, 255]]],
-        ]))
-        XCTAssertFalse(p.flats.isFlat(4), "node 4 is a real NodeView twin")
-        for (height, cover) in [(34.0, CGFloat(34)), (0.0, CGFloat(0))] {
-            p.apply(wireBatch([
-                ["op": "frame", "id": 3, "x": 0.0, "y": 0.0, "w": 400.0, "h": 600.0 - height],
-                ["op": "frame", "id": 2, "x": 0.0, "y": 600.0 - height, "w": 400.0, "h": height],
-                ["op": "children", "id": 1, "ids": [3, 2]],
-            ]))
-            XCTAssertTrue(p.flats.isFlat(2))
-            let leafResult = NavigationHost.bottomScroller(in: wrapper1, cover: cover, scale: 3)
-
-            p.apply(wireBatch([
-                ["op": "frame", "id": 4, "x": 0.0, "y": 600.0 - height, "w": 400.0, "h": height],
-                ["op": "children", "id": 1, "ids": [3, 4]],
-            ]))
-            let viewResult = NavigationHost.bottomScroller(in: wrapper1, cover: cover, scale: 3)
-            XCTAssertNil(leafResult, "trailing flat leaf (h=\(height)) prevents bottomScroller")
-            XCTAssertNil(viewResult, "trailing NodeView twin (h=\(height)) prevents bottomScroller")
-        }
-    }
 }
 
 private final class FrameTicker: NSObject {

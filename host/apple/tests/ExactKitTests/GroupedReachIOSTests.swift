@@ -29,10 +29,10 @@ final class GroupedReachIOSTests: GroupedListFixture {
         XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached)
         let card = try cell()
         // A page band's write keeps the side reach: the collection grows by the band alone, and the cards keep their place
-        node.setPageBand(UIEdgeInsets(top: 12, left: 0, bottom: 0, right: 0))
+        node.setReach(UIEdgeInsets(top: 12, left: 0, bottom: 0, right: 0))
         XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached.inset(by: UIEdgeInsets(top: -12, left: 0, bottom: 0, right: 0)), "a page band's write keeps the side reach")
         XCTAssertEqual(try cell(), card, "the cards where they were under a page band")
-        node.setPageBand(.zero)
+        node.setReach(.zero)
         XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached, "the band gone, the side reach stays")
         // The kernel's side reach gives the same frame, through a batch's mount too
         node.setReach(UIEdgeInsets(top: 0, left: band.left, bottom: 0, right: band.right))
@@ -118,12 +118,12 @@ final class GroupedReachIOSTests: GroupedListFixture {
         XCTAssertEqual(try XCTUnwrap(reported), 0, accuracy: 0.5, "scrollLeft at rest")
         XCTAssertEqual(header(), kernels, accuracy: 0.5)
         collection.contentOffset.y -= 40
-        node.setPageBand(UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0))
+        node.setReach(UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0))
         XCTAssertEqual(collection.convert(collection.bounds, to: root.view).minX, -30, "a page band keeps the side reach")
         XCTAssertEqual(collection.convert(collection.bounds, to: root.view).maxX, box.maxX)
         XCTAssertEqual(header(), kernels, accuracy: 0.5)
         XCTAssertEqual([try card().minX, try card().maxX], [cards.minX, cards.maxX])
-        node.setPageBand(.zero)
+        node.setReach(.zero)
         // The kernel's answer of zero: the collection lies at the box, over the band, whose depth UIKit gives it and the
         // list consumes; the writer under `never` leaves it to the layout, its region observed or ignored, since an inset
         // does not move the cards UIKit lays out from the safe area
@@ -211,32 +211,6 @@ final class GroupedReachIOSTests: GroupedListFixture {
         move(box.width)
         let flat = try XCTUnwrap(try self.cell(p, 10) as? GroupedCell)
         XCTAssertEqual(flat.convert(flat.reachedBounds, to: root.view).maxX, root.view.bounds.maxX, accuracy: 0.5, "without it, the strip again")
-    }
-
-    /// An ancestor's mask counts for a list's side reach only where its coverage is known from the layer: an opaque
-    /// plain layer covers its frame; a gradient, a shape, a transform or a fill that is not opaque may hide the band.
-    func testAMaskCountsForTheSideReachOnlyByACoverageItsLayerShows() {
-        let frame = CGRect(x: 0, y: 0, width: 100, height: 50)
-        let layer = { (make: () -> CALayer, fill: UIColor?) -> CALayer in
-            let mask = make()
-            mask.frame = frame
-            mask.backgroundColor = fill?.cgColor
-            return mask
-        }
-        XCTAssertEqual(GroupedListView.maskCoverage(layer({ CALayer() }, .black)), frame, "an opaque plain layer covers its frame")
-        XCTAssertNil(GroupedListView.maskCoverage(layer({ CAGradientLayer() }, .black)), "a gradient")
-        XCTAssertNil(GroupedListView.maskCoverage(layer({ CAShapeLayer() }, .black)), "a shape")
-        XCTAssertNil(GroupedListView.maskCoverage(layer({ CALayer() }, UIColor.black.withAlphaComponent(0.5))), "a fill not opaque")
-        XCTAssertNil(GroupedListView.maskCoverage(layer({ CALayer() }, nil)), "no fill")
-        let rounded = layer({ CALayer() }, .black)
-        rounded.cornerRadius = 8
-        XCTAssertNil(GroupedListView.maskCoverage(rounded), "rounded corners")
-        let faded = layer({ CALayer() }, .black)
-        faded.opacity = 0
-        XCTAssertNil(GroupedListView.maskCoverage(faded), "no opacity")
-        let turned = layer({ CALayer() }, .black)
-        turned.transform = CATransform3DMakeRotation(.pi / 4, 0, 0, 1)
-        XCTAssertNil(GroupedListView.maskCoverage(turned), "a transform, whose frame's corners it leaves clear")
     }
 
     /// A grouped list's padding is room around its sections, which D14's writer holds as a held term once it holds the

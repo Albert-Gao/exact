@@ -293,15 +293,11 @@ final class NavigationCollapseIOSTests: XCTestCase {
             waitFor("the layout settles") { !Agent(session: session).nativeInFlight() }
             let safe = view.safeAreaInsets, route = try XCTUnwrap(p.navigationHost.activeRoute), surface = route.surface
             XCTAssertGreaterThan(safe.top + safe.bottom + safe.right, 0, "the device has a safe area")
-            p.navigationHost.reportCovers()
-            let document = p.navigationHost.localInsets.wanted[nil]
             guard let size else {
-                XCTAssertEqual(document, [safe.top, safe.right, safe.bottom, safe.left], "the device's, at its own size")
                 window.isHidden = true
                 continue
             }
             XCTAssertEqual(p.insets, .zero, "\(size)")
-            XCTAssertEqual(document, [0, 0, 0, 0], "\(size)")
             XCTAssertEqual(p.viewport.bounds.size, size)
             XCTAssertTrue(view.bounds.inset(by: safe).insetBy(dx: -0.5, dy: -0.5).contains(p.viewport.frame), "\(size): \(p.viewport.frame) inside \(safe)")
             XCTAssertEqual(p.documentHost.safeAreaInsets, .zero, "\(size): nothing of the device's reaches the document")
@@ -313,53 +309,6 @@ final class NavigationCollapseIOSTests: XCTestCase {
             }
             window.isHidden = true
         }
-    }
-
-    func testTopScrollerFollowsOnlyLaidOutNeutralWrappers() throws {
-        let p = Presenter()
-        let wrapper = NodeView(id: 1, kind: "view", presenter: p)
-        let scroller = NodeView(id: 2, kind: "view", presenter: p)
-        let sibling = NodeView(id: 3, kind: "view", presenter: p)
-        wrapper.frame = CGRect(x: 0, y: 0, width: 400, height: 600)
-        scroller.frame = CGRect(x: 0, y: 0, width: 400, height: 500)
-        scroller.style["overflow_y"] = .string("scroll")
-        scroller.syncScroll()
-        wrapper.container.addSubview(scroller)
-        XCTAssertTrue(NavigationHost.topScroller(wrapper, target: scroller) === scroller)
-        XCTAssertTrue(NavigationHost.topScroller(scroller, target: scroller) === scroller)
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: nil))
-
-        sibling.frame = CGRect(x: 0, y: 500, width: 400, height: 100)
-        wrapper.container.addSubview(sibling)
-        XCTAssertTrue(NavigationHost.topScroller(wrapper, target: scroller) === scroller, "a sibling below leaves the scroller at the top")
-        sibling.frame.origin.y = 0
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller), "content beside the scroller owns the top too")
-        wrapper.container.insertSubview(sibling, at: 0)
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller), "the named scroller must be first in flow")
-        sibling.isHidden = true
-        XCTAssertTrue(NavigationHost.topScroller(wrapper, target: scroller) === scroller)
-        sibling.removeFromSuperview()
-
-        wrapper.style["padding_top"] = 16
-        wrapper.applyContentBox(padding: [16, 0, 0, 0])
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller))
-        wrapper.style["padding_top"] = nil
-        wrapper.applyContentBox(padding: [0, 0, 0, 0])
-        wrapper.style["overflow_y"] = .string("hidden")
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller), "overflow clipping is not a neutral wrapper")
-        wrapper.style["overflow_y"] = nil
-        wrapper.transform = CGAffineTransform(translationX: 10, y: 0)
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller))
-        wrapper.transform = .identity
-        wrapper.layer.transform = CATransform3DMakeRotation(0.2, 1, 0, 0)
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller))
-        wrapper.layer.transform = CATransform3DIdentity
-        wrapper.frame.size = .zero
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller), "unlaid wrappers cannot establish top alignment")
-        wrapper.frame.size = CGSize(width: 400, height: 600)
-        wrapper.style["overflow_y"] = .string("scroll")
-        wrapper.syncScroll()
-        XCTAssertNil(NavigationHost.topScroller(wrapper, target: scroller), "an intervening scroller owns its own scrolling")
     }
 
     func testWrappedScrollerLosesAndRegainsTheHeaderWhenContentMovesAboveIt() throws {
@@ -1070,8 +1019,8 @@ final class NavigationCollapseIOSTests: XCTestCase {
     }
 
     /// A route's `head`, its last child, takes no space: the scroller above it is still the route's last in flow, which
-    /// runs under the bottom band with UIKit's inset (the kernel's chain and the host's `bottomScroller` alike), as
-    /// Landscapes' sidebar list does under its floating search
+    /// runs under the bottom band with its inset, which the kernel registers on the route's bottom edge, as Landscapes'
+    /// sidebar list does under its floating search
     func testARoutesHeadIsNoBoxForItsBottomScroller() throws {
         let session = try booted("EXACT_COVER_SCROLL_PLAN", label: "cover-head")
         let route = try node(session, "route-home"), scroll = try node(session, "home-scroll")

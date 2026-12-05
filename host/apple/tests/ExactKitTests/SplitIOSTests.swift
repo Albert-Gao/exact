@@ -727,26 +727,6 @@ final class SplitIOSTests: XCTestCase {
         until("back at the list") { split.shown.count == 1 && !has(session, "book-b") && !agent.nativeInFlight() }
     }
 
-    /// A split's sidebar over its detail is a side UIKit gives the detail's route, which the route's scroller runs under
-    /// as a hand-built detail's scroll view does (LLP 1188 D2, `platformSides`); what an app adds to a controller's safe
-    /// area is not.
-    func testTheSidebarOverTheDetailIsASideUIKitGivesTheDetail() throws {
-        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular)
-        let agent = Agent(session: session)
-        let split = try split(session)
-        until("expanded") { !split.controller.isCollapsed && !agent.nativeInFlight() }
-        try tap(session, "row-a")
-        until("book a is the detail") { split.shown.count == 2 && has(session, "book-a") && !agent.nativeInFlight() }
-        let route = try XCTUnwrap(split.detailRoutes.last as? RouteController)
-        let overlap = route.view.safeAreaInsets.left
-        try XCTSkipIf(overlap < 1, "the sidebar sits beside the detail here, not over it")
-        XCTAssertEqual(session.presenter.platformSides(of: route.node)?.left ?? 0, overlap, accuracy: 0.5)
-        route.additionalSafeAreaInsets.left = 10
-        route.view.layoutIfNeeded()
-        XCTAssertEqual(session.presenter.platformSides(of: route.node)?.left ?? 0, overlap, accuracy: 0.5, "what an app adds is not UIKit's")
-        route.additionalSafeAreaInsets.left = 0
-    }
-
     /// A detail no row brought, one the app opened at its location as a
     /// launch there does, selects the row the app marks current
     /// (`aria-current`); a base a press row brought selects that row (LLP

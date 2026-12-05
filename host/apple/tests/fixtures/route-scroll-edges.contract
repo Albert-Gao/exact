@@ -35,7 +35,7 @@ component BarHero
             navigationScroll=`content-${e.id}`
             height=(layout == "short-route" ? "50%" : "auto")
             padding-bottom=(layout == "padded" or layout == "footer" ? "env(safe-area-inset-bottom)" : "0px")
-            -exact-safe-area=(topOff ? (bottomOff ? "top bottom" : "top") : (bottomOff ? "bottom" : none))
+            -exact-safe-area-ignore=(topOff ? (bottomOff ? "container top bottom" : "container top") : (bottomOff ? "container bottom" : none))
             navigationBar=(layout == "barless" ? "none" : (clearBar ? "transparent" : "auto"))
             header display="flex"
               if e.name == "orientation"

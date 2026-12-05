@@ -1018,15 +1018,6 @@ final class TabEdgeIOSTests: XCTestCase {
         XCTAssertEqual(Array(order.prefix(2)), ["mini-player", "area-after"], "before the button that came after it while it was held")
     }
 
-    /// A route offset in its block clears the part of each edge's inset its own box reaches: one below a row above the
-    /// panels, past a sidebar, is covered at the top for the bar alone and at its leading edge for nothing (LLP
-    /// 1083.000 D4).
-    func testARouteOffsetPastARowAndASidebarIsCoveredOnlyForWhatItsBoxDoesNotClear() {
-        let safe = NavigationHost.routeSafe(UIEdgeInsets(top: 160, left: 80, bottom: 34, right: 0),
-                                            box: CGRect(x: 80, y: 106, width: 322, height: 768), in: CGRect(x: 0, y: 0, width: 402, height: 874))
-        XCTAssertEqual(safe, UIEdgeInsets(top: 54, left: 0, bottom: 34, right: 0))
-    }
-
     /// A drawer nested after the panels and positioned over the routes, which its column paints after the
     /// panels' holder: it paints over the container that stands for them, takes its touches, and the agent taps
     /// it; an overlay over the routes, it insets nothing (LLP 1083.000 D4).
