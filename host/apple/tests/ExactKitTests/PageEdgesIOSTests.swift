@@ -521,7 +521,10 @@ final class PageEdgesIOSTests: XCTestCase {
         XCTAssertEqual(v.reach.top, 0, accuracy: 0.5, "its top keeps its place")
         XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, foot, accuracy: 0.5, "its scroll view reaches the route's foot, under the bar")
         XCTAssertEqual(sv.adjustedContentInset.bottom, band.bottom, accuracy: 0.5, "inset by the band alone")
-        XCTAssertEqual(sv.verticalScrollIndicatorInsets.bottom, band.bottom, accuracy: 0.5, "its indicator ends at the bar")
+        // Over the home indicator's band alone the indicator runs on, as UIKit's does with nothing written (D14)
+        let device = try XCTUnwrap(route.view.window).safeAreaInsets.bottom
+        XCTAssertEqual(sv.verticalScrollIndicatorInsets.bottom, band.bottom > device + 0.5 ? band.bottom : 0, accuracy: 0.5,
+                       "its indicator ends at the tab bar")
         XCTAssertTrue(route.contentScrollView(for: .bottom) === sv, "the tab bar's edge effect follows it")
         let barHeight = bar.bounds.height, leadFrame = lead.convert(lead.bounds, to: nil)
         sv.setContentOffset(CGPoint(x: 0, y: sv.contentOffset.y + 300), animated: false)
@@ -538,13 +541,14 @@ final class PageEdgesIOSTests: XCTestCase {
         try paddedRoute("titled-padded", endingAbove: 0)
     }
 
-    /// A route that ends 12 points above its content root's foot holds its scroller clear of the band the same way.
+    /// A route its own placement ends 12 points above the foot still ends at the home indicator's band, the deeper of the
+    /// two (LLP 1123 D3, "A root its own placement sets in"), and holds its scroller clear of the band the same way.
     func testWithTheTabBarHiddenAShortRoutesScrollerTakesNoBottomInset() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
         try paddedRoute("titled-padded-short", endingAbove: 12)
     }
 
-    /// One ending 48 points above it too.
+    /// One its placement ends 48 points above the foot, past the band, ends there, its scroller clear of the band too.
     func testWithTheTabBarHiddenARouteClearOfTheSafeAreaTakesNoBottomInset() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the tab bar and the safe area are a scene window's") }
         try paddedRoute("titled-padded-clear", endingAbove: 48)
@@ -561,11 +565,11 @@ final class PageEdgesIOSTests: XCTestCase {
         tabs.setTabBarHidden(true, animated: false)
         let foot = { route.view.convert(route.view.bounds, to: nil).maxY }
         let window = try XCTUnwrap(route.view.window)
-        waitFor("the bar is hidden and the route ends \(gap) points above its content root's foot", cap: 5, facts: {
+        waitFor("the bar is hidden and the route ends at the deeper of its placement, \(gap) points, and the band", cap: 5, facts: {
             "route \(routeNode.convert(routeNode.bounds, to: nil)), its controller's view \(route.view.convert(route.view.bounds, to: nil)), band \(route.view.safeAreaInsets), window \(window.bounds)"
         }) {
             tabs.isTabBarHidden && !Agent(session: session).nativeInFlight()
-                && abs(routeNode.convert(routeNode.bounds, to: nil).maxY - (foot() - route.view.safeAreaInsets.bottom - gap)) < 0.5
+                && abs(routeNode.convert(routeNode.bounds, to: nil).maxY - (foot() - max(gap, route.view.safeAreaInsets.bottom))) < 0.5
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         let v = try XCTUnwrap(shown("list")), sv = try XCTUnwrap(v.scrollView), box = v.convert(v.bounds, to: nil)
