@@ -5320,11 +5320,9 @@ height or a maximum height does not scroll. Give a pane that should fill its
 allocation a height such as `height="100%"`.
 
 UIKit lays an arrangement out under the iPhone Duo's side bar, its halves meeting at the
-hinge, and each pane clears the bar itself. A route pads its content clear of the bar, so
-let the arrangement span the display with `-exact-safe-area-ignore="container left right"` on the route
-and inset each pane's content by `var(--exact-safe-area-inset-left)` and
-`var(--exact-safe-area-inset-right)`, which in a pane are the pane's own. A pane scroller's
-indicator then lies at the display's edge.
+hinge, and each pane clears the bar itself. Write nothing for the bar: the box an arrangement
+is mounted in reaches its route's edges, and each pane is a content owner that clears its own
+band, so a pane scroller's indicator lies at the display's edge and its content clear of the bar.
 
 Use a bounded scroller in each child for independent scrolling. The first visible
 vertical scroller is the default title and scroll-to-top target; `navigationScroll`
