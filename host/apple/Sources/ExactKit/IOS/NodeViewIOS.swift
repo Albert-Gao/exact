@@ -1257,6 +1257,9 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
             scroll = sv
             applyScrollEdge(sv) // a scroll view made when first needed (`needScroll`) has no restyle to give it its edge effects
             forgetReach()
+            // It reaches and is inset by the terms the node kept, as the old backend was, before the kernel sends new ones:
+            // it entered the window before it was the node's scroll view, which `didMoveToWindow` writes for
+            writeKeptTerms()
             scrollWritten = nil
             updateRefresh()
             presenter?.navigation.scrollBackendChanged(self)
