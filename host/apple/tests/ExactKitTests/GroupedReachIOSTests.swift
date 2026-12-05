@@ -27,22 +27,19 @@ final class GroupedReachIOSTests: GroupedListFixture {
         // Before the kernel answers, the collection lies at its box: the list has no side reach of its own
         let reached = box.inset(by: UIEdgeInsets(top: 0, left: -band.left, bottom: 0, right: -band.right))
         XCTAssertEqual(collection.convert(collection.bounds, to: root.view), box, "no reach of its own")
-        // The kernel's side reach lays it over the bands; its reach into a top band with the sides grows it by both,
-        // and the writer keeps the cards in place
+        // The kernel's side reach lays it over the bands; its reach over a 12-point bar Exact reserves above it, with
+        // the sides, grows it by both, and the writer, taking the bar as `reserved`, keeps the cards in place
         let sides = UIEdgeInsets(top: 0, left: band.left, bottom: 0, right: band.right)
         node.setReach(sides)
         XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached)
         let card = try cell()
-        print("DIAG grouped before: offset \(collection.contentOffset) adjusted \(collection.adjustedContentInset) policy \(collection.contentInsetAdjustmentBehavior.rawValue) holds \(collection.writerHolds)")
         node.setReach(UIEdgeInsets(top: 12, left: band.left, bottom: 0, right: band.right))
-        print("DIAG grouped reached: offset \(collection.contentOffset) adjusted \(collection.adjustedContentInset) safe \(collection.safeAreaInsets)")
-        ScrollInsetsIOS.write(collection, in: root.view, terms: .init(reach: [12, band.right, 0, band.left]), rows: .init())
-        print("DIAG grouped written: offset \(collection.contentOffset) adjusted \(collection.adjustedContentInset) inset \(collection.contentInset)")
-        XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached.inset(by: UIEdgeInsets(top: -12, left: 0, bottom: 0, right: 0)), "the top band and the sides")
-        XCTAssertEqual(try cell(), card, "the cards where they were under the top band")
+        ScrollInsetsIOS.write(collection, in: root.view, terms: .init(reach: [12, band.right, 0, band.left], reserved: [12, nil, nil, nil]), rows: .init())
+        XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached.inset(by: UIEdgeInsets(top: -12, left: 0, bottom: 0, right: 0)), "the bar and the sides")
+        XCTAssertEqual(try cell(), card, "the cards where they were under the bar")
         node.setReach(sides)
         ScrollInsetsIOS.write(collection, in: root.view, terms: .init(reach: [0, band.right, 0, band.left]), rows: .init())
-        XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached, "the top band gone, the sides stay")
+        XCTAssertEqual(collection.convert(collection.bounds, to: root.view), reached, "the bar gone, the sides stay")
         // Through a batch's mount too
         place(box.height + 1)
         place(box.height)

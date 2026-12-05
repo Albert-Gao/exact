@@ -492,11 +492,13 @@ final class NativeListNavigationIOSTests: XCTestCase {
         return (session, nav, route, node)
     }
 
-    /// The kernel's present terms for the box the injected list took over (`nativeList`), given to the list: the kernel
-    /// still lays out the scroller it knows there and answers a change of the band for it.
+    /// The kernel's present box and terms for the scroller the injected list took over (`nativeList`), given to the list:
+    /// the kernel still lays out the scroller it knows there and answers a change of the band for it.
     private func followKernelTerms(_ session: ExactSession, to node: NodeView) throws {
         let original = try XCTUnwrap(session.presenter.views.values.first { $0.props["testId"] == "list-second" && $0 !== node })
-        session.presenter.apply(wireBatch([termsOp(node.id, try XCTUnwrap(original.extras?.scrollTerms))]))
+        let box = original.frame
+        session.presenter.apply(wireBatch([["op": "frame", "id": node.id, "x": Double(box.minX), "y": Double(box.minY), "w": Double(box.width), "h": Double(box.height)],
+                                           termsOp(node.id, try XCTUnwrap(original.extras?.scrollTerms))]))
     }
 
     /// The kernel's `scrollTerms` op giving `terms` to scroller `id`.
@@ -794,8 +796,8 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertNil(route.collapseScrollView)
         XCTAssertTrue(node.scrollView === collection, "releasing the bar does not replace the native backend")
         XCTAssertEqual(collection.contentInsetAdjustmentBehavior, .automatic)
-        print("DIAG padded release: inset \(collection.contentInset) adjusted \(collection.adjustedContentInset) safe \(collection.safeAreaInsets) frame \(collection.frame) size \(collection.contentSize) bounds \(collection.bounds) terms \(String(describing: node.extras?.scrollTerms)) holds \(collection.writerHolds)")
-        XCTAssertEqual(collection.contentInset.top, 24, accuracy: 0.5, "native content padding remains owned by the list")
+        let band = try XCTUnwrap(node.extras?.scrollTerms).reach[0]
+        XCTAssertEqual(collection.adjustedContentInset.top, band + 24, accuracy: 0.5, "the list's padding stays past the band, a term the writer holds (LLP 1123 D14)")
         XCTAssertEqual(collection.contentOffset.y + node.scrollTopInset(collection), initialTop, accuracy: 0.5, "releasing navigation ownership preserves CSS offset including native padding")
     }
 

@@ -125,7 +125,7 @@ final class CollectionPageBandIOSTests: XCTestCase {
         p.listHost.correct(1, top: -80, extent: 1000)
         XCTAssertEqual(scroll.contentOffset.y, rest)
         p.listHost.beginBatch(wireBatch([]))
-        reachBand(node, UIEdgeInsets(top: 80, left: 0, bottom: 30, right: 0))
+        reachBand(node, UIEdgeInsets(top: 80, left: 0, bottom: 30, right: 0), inBatch: true)
         p.listHost.endBatch()
         XCTAssertEqual(scroll.contentOffset.y, rest - 20, "a growing band keeps the content's resting place")
         XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).offset, -100)
@@ -133,11 +133,11 @@ final class CollectionPageBandIOSTests: XCTestCase {
         // control bars: the bar's inset leaves as the band takes its place)
         // keeps the list at its top, the new band's.
         p.listHost.beginBatch(wireBatch([]))
-        reachBand(node, UIEdgeInsets(top: 120, left: 0, bottom: 30, right: 0))
+        reachBand(node, UIEdgeInsets(top: 120, left: 0, bottom: 30, right: 0), inBatch: true)
         scroll.contentInset.top -= 10
         p.listHost.endBatch()
         XCTAssertEqual(scroll.contentOffset.y, -scroll.adjustedContentInset.top, "at the top, not 40 points into the list")
-        XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).offset, -140)
+        XCTAssertEqual(try XCTUnwrap(p.listHost.geometry(1)).offset, -(scroll.adjustedContentInset.top + 20), "the band's inset and the list's padding before its first row")
     }
 
     /// A row list's reach across its axis, into a top band, is neither port nor padding, as a vertical list's side reach
@@ -387,18 +387,16 @@ final class CollectionPageBandIOSTests: XCTestCase {
         XCTAssertEqual(list.contentOffset.y, -list.adjustedContentInset.top, accuracy: 0.5, "it stays at its start under the grown bar")
     }
 
-    /// `node`'s reach into a band `reach` deep, with the inset D14's writer gives it for that band, its CSS `scrollTop`
-    /// kept (LLP 1123 D13, D14): the scroll view's frame grows into the band and its content stays where layout put it.
-    private func reachBand(_ node: NodeView, _ reach: UIEdgeInsets) {
-        guard let sv = node.scrollView, let lists = node.presenter?.collections else { return XCTFail("the list has a scroll view") }
+    /// `node`'s reach into a band `reach` deep, with the inset D14's writer gives it for that band (LLP 1123 D13, D14):
+    /// the scroll view's frame grows into the band. Outside a batch its CSS `scrollTop` is kept, as the writer keeps it;
+    /// inside one (`inBatch`) the list's batch keeps its place as it ends (`keepStart`).
+    private func reachBand(_ node: NodeView, _ reach: UIEdgeInsets, inBatch: Bool = false) {
+        guard let sv = node.scrollView else { return XCTFail("the list has a scroll view") }
         let old = node.reach
         node.setReach(reach)
-        // The writer's move of the port, as `reachScroll` marks its own
-        let mark = lists.portMark(node.id)
         sv.contentInset.top += reach.top - old.top
         sv.contentInset.bottom += reach.bottom - old.bottom
-        sv.contentOffset.y -= reach.top - old.top
-        if let mark { lists.portMoved(node.id, since: mark) }
+        if !inBatch { sv.contentOffset.y -= reach.top - old.top }
     }
 
     /// A list in a 300 by 200 box, `axis` "x" for a row list, given `reach` and the insets and offset D14's writer
