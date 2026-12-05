@@ -14,9 +14,6 @@ impl<D: DataSource> Presenter<D> {
     /// the scroller (`Kernel::scroll_band`), and its keyboard term, with no container term on an edge whose container
     /// region it ignores. Whether anything changed.
     pub(crate) fn sync_reach(&mut self) -> bool {
-        if !self.host.kernel().owner_layout() {
-            return false;
-        }
         // Prune dead keys once before collecting live stale keys and updating maps in O(1) each,
         // so dead-node eviction always bumps generation and repaints consistently.
         let mut area = std::mem::take(&mut self.host.safe_area);

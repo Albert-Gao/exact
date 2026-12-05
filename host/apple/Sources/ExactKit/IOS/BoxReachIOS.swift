@@ -32,6 +32,7 @@ extension NodeView {
             transform = t
             placeExtension()
             web?.frame = bounds
+            syncWebObscured()
             fitArrangement()
         }
     }
@@ -47,8 +48,15 @@ extension NodeView {
     /// as the bounds' origin moves.
     func fitArrangement() {
         #if os(iOS)
-        if #available(iOS 27.1, *), presenter?.session?.ownerLayout == true { presenter?.arrangements.fitReachedBox(self) }
+        if #available(iOS 27.1, *) { presenter?.arrangements.fitReachedBox(self) }
         #endif
+    }
+
+    /// Syncs an iframe's obscured insets against its enclosing owner controller's view (LLP 1123 D15).
+    package func syncWebObscured() {
+        guard web != nil, let controller = ViewPresentation.controller(for: self, layout: true),
+              let owner = controller.viewIfLoaded else { return }
+        writeObscured(in: owner, configuration: OwnerUpdateIOS.configuration(of: controller, view: owner, tabs: controller.tabBarController))
     }
 
     /// LLP 1123 D15: tell an iframe's guest how much of its web view lies in the unsafe area of its

@@ -851,7 +851,6 @@ component App
             .unwrap()
             .id;
         let kernel = p.host.runner_mut().kernel_mut();
-        kernel.set_owner_layout(true);
         let axis = exact_kernel::BlockAxis::Is(100.0);
         let block = exact_kernel::HostBlock {
             tactic: Default::default(),

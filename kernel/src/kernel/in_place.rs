@@ -53,9 +53,6 @@ impl Kernel {
     /// column: laid out in flow, as a route its host never placed is, where its stack's root is gone, and waiting on as
     /// a presented owner does where a route presented below it put it in that presentation. The routes that now wait.
     pub fn hold_in_place(&mut self, created: &[NodeKey]) -> Vec<ViewId> {
-        if !self.owner_layout() {
-            return Vec::new();
-        }
         let stacks: Vec<u32> = self.arena.blocks.in_place.iter().collect();
         let columns: Vec<u32> = stacks.iter().flat_map(|&root| self.column(root)).collect();
         let waiting: Vec<u32> = self.arena.blocks.arriving.iter().collect();
@@ -91,9 +88,6 @@ impl Kernel {
     /// one its presentation gives, so it is never laid out as a presentation in the page's geometry (LLP 1123, "a
     /// presented owner waits for its block"). The routes that now wait.
     pub fn hold_newly_presented(&mut self, touched: &[NodeKey]) -> Vec<ViewId> {
-        if !self.owner_layout() {
-            return Vec::new();
-        }
         let mut held = Vec::new();
         for &key in touched {
             let Some(slot) = self.arena.resolve(key) else {
@@ -132,9 +126,6 @@ impl Kernel {
     /// its host measures it in a trial (`trial_fits`, `solve_owner_fit`, LLP 1123 D7); elsewhere it is laid out as
     /// before, its host sizing it by its route's laid-out content. The routes that now wait.
     pub fn hold_presented(&mut self, created: &[NodeKey], trial_fits: bool) -> Vec<ViewId> {
-        if !self.owner_layout() {
-            return Vec::new();
-        }
         let mut held = Vec::new();
         for &key in created {
             let Some(slot) = self.arena.resolve(key) else {

@@ -37,20 +37,16 @@ package protocol BarSearch: AnyObject {
 /// A route's controller as the core sees it: its node and the views it draws in.
 package protocol RouteSurface: UIViewController {
     var node: NodeView { get }
-    /// UIKit changed the route's safe area and its covers are not yet reported for it (`RouteController.takeSafeArea`)
-    var safeAreaPending: Bool { get }
     /// Where the route draws: its boot surface while it has one, else its view.
     var surface: UIView { get }
     var bootSurface: UIView? { get }
     var contentViewport: Viewport? { get }
-    /// The scrollers the bar's collapse and the bottom edge follow: under the owner layout the ones the route registers
+    /// The scrollers the bar's collapse and the bottom edge follow: the ones the route registers
     /// on its top and bottom edges (`registerEdges`).
     var collapseScroll: NodeView? { get }
     var edgeScroll: NodeView? { get }
     /// A node lifted out of the content to float over the route.
     var lifted: NodeView? { get }
-    /// Control bars that ride the route's bottom edge.
-    var ridingBars: [NodeView] { get }
     /// The text field of the search the route's bar shows, while it shows one.
     var headerSearchEditor: UIView? { get }
     /// The stack that holds the route (a navigation controller, a plain tab or the boot owner); nil once popped.
@@ -61,9 +57,7 @@ package protocol RouteSurface: UIViewController {
     /// where the caller found it already, `nil` to find it.
     func fitContentViewport(in block: CGRect?, editor: UIView??)
     #if os(iOS)
-    /// Point the bar's and the bottom bar's edge effects at the scrollers banded under them.
-    func bandEdges(top: UIScrollView?, bottom: UIScrollView?)
-    /// Under the owner layout, select for the route's top and bottom edges the scrollers it registers there (LLP 1123,
+    /// Select for the route's top and bottom edges the scrollers it registers there (LLP 1123,
     /// the insets model's rule 4): its title collapses with the top one, and each edge's bar follows its own.
     func registerEdges(top: NodeView?, bottom: NodeView?)
     #endif
@@ -107,25 +101,9 @@ extension UIViewController {
 /// How routes and their content are laid out, which the core's arrangement,
 /// control bars, scrolling and hatch checks read without navigation.
 package enum RouteGeometry {
-    /// The edges, as bits top 1, right 2, bottom 4 and left 8, whose
-    /// clearance `route` turns off (`-exact-safe-area`).
-    package static func clearanceOff(_ route: NodeView) -> Int { Int(route.style["safe_area"]?.number ?? 0) & 0xf }
-
-    /// The clearance layout adds after crediting authored padding that reads this edge's inset.
-    package static func clearancePadding(_ route: NodeView, edge: Int, inset: CGFloat) -> CGFloat {
-        let bit = 1 << edge
-        if clearanceOff(route) & bit != 0 { return 0 }
-        if Int(route.style["inset_credit"]?.number ?? 0) & bit == 0 { return inset }
-        return max(0, inset - ((route.kernelPadding?[edge] ?? nil) ?? 0))
-    }
-
     /// Whether a route asks `navigationBar="transparent"`: its bar shows
     /// with a clear scroll-edge appearance and insets no content.
     package static func transparentBar(_ route: NodeView) -> Bool { route.props["navigationBar"] == "transparent" }
-
-    /// Whether UIKit insets nothing of `route`'s top scroller: under a
-    /// transparent bar, or where the route opts out of its top clearance.
-    package static func insetsNoTop(_ route: NodeView) -> Bool { transparentBar(route) || clearanceOff(route) & 1 != 0 }
 
     /// Whether a computed CSS `position` participates in normal flow.
     package static func isInFlowPosition(_ position: String) -> Bool {
@@ -186,20 +164,10 @@ package enum RouteGeometry {
         #else
         let refreshing = s.refreshControl?.isRefreshing == true
         #endif
-        if s.writerHolds {
-            // Against D14's writer's last write, once it has written the scroll view
-            if let written = (s as? any SafeIndicators)?.written {
-                if s.contentInset != written.content, !refreshing { out.append("contentInset") }
-                if s.contentInsetAdjustmentBehavior != written.adjustment { out.append("contentInsetAdjustmentBehavior") }
-            }
-        } else {
-            // A native backend owns layout/footer insets, composed with the
-            // refresh control and keyboard; zero is only the plain-scroll baseline.
-            if s === node.scroll {
-                let expected = node.bandInset.adding(node.sideInset).adding(node.presenter?.navigation.clearanceInset(of: s) ?? .zero)
-                if s.contentInset != expected, !refreshing { out.append("contentInset") }
-            }
-            if s.contentInsetAdjustmentBehavior != (insetByUIKit ? .automatic : .never) { out.append("contentInsetAdjustmentBehavior") }
+        // Against D14's writer's last write, once it has written the scroll view
+        if let written = (s as? any SafeIndicators)?.written {
+            if s.contentInset != written.content, !refreshing { out.append("contentInset") }
+            if s.contentInsetAdjustmentBehavior != written.adjustment { out.append("contentInsetAdjustmentBehavior") }
         }
         if s !== node.scrollView || !node.ownsScrollDelegate { out.append("delegate") }
         if s.keyboardDismissMode != node.keyboardDismissal { out.append("keyboardDismissMode") }
@@ -551,7 +519,6 @@ package protocol NavigationHosting: AnyObject {
     /// another bar holds, which UIKit asserts against (`SplitController.laysOutItself`).
     var columnsLayoutHeld: Bool { get }
     func insetByUIKit(_ node: NodeView) -> Bool
-    func clearanceInset(of scroll: UIScrollView) -> UIEdgeInsets
     /// Whether the kernel pads `route`'s top by its cover: a route whose title's scroller goes under the bar does not.
     func padsTop(_ route: any RouteSurface) -> Bool
     /// Whether `OwnersIOS` holds `route`'s last sampled update across an active transition or pending safe-area layout
@@ -933,7 +900,6 @@ package final class NoNavigation: NavigationHosting {
     /// The document stays in the scrolling viewport: no native container takes the whole view.
     package func fitOwner() { presenter.hostDocument(fixed: false) }
     package var columnsLayoutHeld: Bool { false }
-    package func clearanceInset(of scroll: UIScrollView) -> UIEdgeInsets { .zero }
     /// An arrangement's scroller is inset by UIKit, as with navigation.
     package func insetByUIKit(_ node: NodeView) -> Bool {
         #if os(iOS)

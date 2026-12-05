@@ -482,10 +482,10 @@ fn the_launch_modes_set_the_owner_layout_for_every_boot_after_them() {
         );
         seen.push((bits, [first, then, row(&bridge, count, "replaced")]));
     }
-    let (off, on) = ([60.0, 70.0, 80.0], [10.0, 20.0, 30.0]);
+    let on = [10.0, 20.0, 30.0];
     assert_eq!(
         seen,
-        [(None, off), (Some(1), off), (Some(2), on), (Some(3), on)]
+        [(None, on), (Some(1), on), (Some(2), on), (Some(3), on)]
     );
 }
 
@@ -974,10 +974,10 @@ fn under_the_owner_layout_emit_fitted_emits_no_content_ops() {
             .flatten()
             .any(|op| op["op"] == "content" && op["id"] == view)
     };
-    for owner_layout in [false, true] {
+    for bits in [None, Some(2)] {
         let mut bridge = Bridge::new();
-        if owner_layout {
-            bridge.set_launch_modes(2);
+        if let Some(bits) = bits {
+            bridge.set_launch_modes(bits);
         }
         bridge.boot(&plan, StorageModule::default(), Hooks::none(), 390.0, 844.0);
         let id = |bridge: &Bridge<StorageModule>, test: &str| {
@@ -998,9 +998,9 @@ fn under_the_owner_layout_emit_fitted_emits_no_content_ops() {
         let any = has_content_op(&opened, route)
             || has_content_op(&given, route)
             || has_content_op(&grown, route);
-        assert_eq!(
-            any, !owner_layout,
-            "owner_layout={owner_layout}: opened={opened}, given={given}, grown={grown}"
+        assert!(
+            !any,
+            "bits={bits:?}: opened={opened}, given={given}, grown={grown}"
         );
     }
 }

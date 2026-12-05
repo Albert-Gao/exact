@@ -37,6 +37,12 @@ extension NodeView {
         presenter.session?.webviews.obscure(self, top: b[0], left: b[3], bottom: b[2], right: b[1], configuration: configuration)
     }
 
+    /// Syncs an iframe's obscured insets against its enclosing owner view (LLP 1123 D15).
+    package func syncWebObscured() {
+        guard web != nil, let owner = presenter?.ownerTerms.ownerView(of: self) else { return }
+        writeObscured(in: owner, configuration: owner.window.map { OwnerUpdateMac.configuration(of: $0) })
+    }
+
     /// The web view placed in the box: in a holder once the frame has been
     /// scaled (kept at scale 1 after, so the page is not moved between views
     /// again), else filling the box.
@@ -55,12 +61,17 @@ extension NodeView {
             made.addSubview(web)
             holder = made
         }
-        guard let holder else { web.frame = bounds; return }
+        guard let holder else {
+            web.frame = bounds
+            syncWebObscured()
+            return
+        }
         let o = transformOriginPoint
         holder.frame = NSRect(x: o.x - (o.x - bounds.minX) * s.x, y: o.y - (o.y - bounds.minY) * s.y,
                               width: bounds.width * s.x, height: bounds.height * s.y)
         holder.bounds = NSRect(origin: .zero, size: bounds.size)
         web.frame = holder.bounds
+        syncWebObscured()
     }
 }
 #endif

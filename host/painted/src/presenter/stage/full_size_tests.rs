@@ -81,7 +81,7 @@ component App
     let local = p
         .host()
         .kernel()
-        .local_insets(id(&p, "route-full"))
+        .owner_band(id(&p, "route-full"))
         .unwrap();
     assert!(near(local[0], STATUS + SHEET_HANDLE + bar_h), "{local:?}");
     let body = rect(&mut p, "full-body");
@@ -166,8 +166,8 @@ fn full_size_modal_preserves_once_safe_area_clearance_with_and_without_viewport_
     for cover in [true, false] {
         for pad in [
             "",
-            r#"padding-top="env(safe-area-inset-top)""#,
             r#"padding-top="var(--exact-safe-area-inset-top)""#,
+            r#"-exact-safe-area-ignore="container top" padding-top="var(--exact-safe-area-inset-top)""#,
         ] {
             let vf = if cover { r#"viewport-fit="cover""# } else { "" };
             let source = format!(
@@ -209,7 +209,7 @@ component App
             let local = p
                 .host()
                 .kernel()
-                .local_insets(id(&p, "route-sheet"))
+                .owner_band(id(&p, "route-sheet"))
                 .unwrap();
             assert!(
                 near(local[0], STATUS),

@@ -97,11 +97,6 @@ package final class Presenter {
     #endif
     /// A physical scroll backend changed since the last batch's page pass.
     package var pageGeometryOwed = false
-    /// An edge pass kept a route's side reach and mirrors as they were while their inputs came from two layouts
-    /// (`reachPageEdges`); `releaseHeldSides` runs the pass again once they agree.
-    var sidesHeld = false
-    /// Each route scroller's bands as last read from one layout, which a pass keeps while they are not (`reachPageEdges`)
-    var routeBandsRead: [UInt32: Bands] = [:]
     func propsChanged(_ view: NodeView) {
         chrome.note(view.id, props: view.props)
         ScrollMembership.epoch &+= 1
@@ -1190,9 +1185,6 @@ package final class Presenter {
         if !rowFill {
             pageGeometryOwed = false
             fitDocument()
-            // Under the owner layout the batch's page pass is the one after the lists' sync below: nothing before it
-            // reads what it sets (the routes' registered scrollers, a mirrored picture's extension)
-            if session?.ownerLayout != true { reachPageEdges() }
             paintCanvas()
         }
         documentRoot = root.subviews.first as? NodeView

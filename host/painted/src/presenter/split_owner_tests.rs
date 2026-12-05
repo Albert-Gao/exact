@@ -7,7 +7,6 @@ use exact_kernel::{BlockAxis, BlockShown};
 
 /// `p` laid out under the owner layout from its next commit on.
 fn owners(mut p: Presenter<()>) -> Presenter<()> {
-    p.host.runner_mut().kernel_mut().set_owner_layout(true);
     assert_eq!(p.after_commit(), None);
     p
 }
@@ -927,7 +926,7 @@ fn under_the_owner_layout_a_fitted_pages_split_takes_no_band_from_its_cutouts() 
 fn under_the_owner_layout_a_scroll_that_moves_a_list_out_of_its_cutout_weighs_it_again() {
     let source = rooted(r#"width="100%" height=800 padding=16 box-sizing="content-box""#).replace(
         "main viewport-fit=",
-        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+        r#"main overflow-x="auto" -exact-safe-area-ignore="container" testId="holder" viewport-fit="#,
     ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
     let mut p = owners(boot_source(500., &source));
     cut(&mut p, 1200., 0., 930.);
@@ -959,7 +958,7 @@ fn under_the_owner_layout_a_scroll_that_moves_a_list_out_of_its_cutout_weighs_it
 fn under_the_owner_layout_a_list_scrolled_into_a_cutout_clears_it_from_its_inner_edge() {
     let source = rooted(r#"width="100%" height=800"#).replace(
         "main viewport-fit=",
-        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+        r#"main overflow-x="auto" -exact-safe-area-ignore="container" testId="holder" viewport-fit="#,
     ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
     let mut p = owners(boot_source(500., &source));
     cut(&mut p, 1200., 52., 0.);
@@ -1042,7 +1041,7 @@ fn under_the_owner_layout_a_scroll_that_moves_a_kept_lists_band_settles_its_reac
 fn under_the_owner_layout_a_list_scrolled_off_the_window_takes_no_band() {
     let source = rooted(r#"width="100%" height=800"#).replace(
         "main viewport-fit=",
-        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+        r#"main overflow-x="auto" -exact-safe-area-ignore="container" testId="holder" viewport-fit="#,
     ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
     let mut p = owners(boot_source(500., &source));
     p.serve_windows(Box::new(SplitSurface));
@@ -1117,7 +1116,7 @@ fn under_the_owner_layout_a_kept_splits_placeholder_receipt_lays_out_with_its_ne
 fn under_the_owner_layout_a_claim_that_moves_a_splits_holder_settles_its_owners_again() {
     let source = rooted(r#"width="100%" height=800"#).replace(
         "main viewport-fit=",
-        r#"main overflow-x="auto" testId="holder" viewport-fit="#,
+        r#"main overflow-x="auto" -exact-safe-area-ignore="container" testId="holder" viewport-fit="#,
     ) + "      box position=\"absolute\" left=2000 width=1 height=1\n";
     let mut p = owners(boot_source(500., &source));
     p.serve_windows(Box::new(SplitSurface));

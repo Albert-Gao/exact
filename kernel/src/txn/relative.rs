@@ -213,7 +213,6 @@ fn host_facts(
                     layout.mark_dirty(node);
                 }
                 touched.push(arena.key(slot));
-                crate::kernel::owner::resolved_again(arena, layout, slot, rows, touched, receipt);
             }
         }
     }

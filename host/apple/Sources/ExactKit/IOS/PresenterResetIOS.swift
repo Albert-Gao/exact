@@ -12,7 +12,6 @@ extension Presenter {
                 v.authoredBars = [:]
                 v.edgeBars.values.forEach { $0.value.map(ControlBars.detach) }
                 v.edgeBars = [:]
-                v.controlBars = [:]
                 v.edgesOwed = false
                 v.documentNode = nil
                 v.scrollportBars = []
@@ -76,7 +75,6 @@ extension Presenter {
             popoverEvents.reset(); anchorChanges.reset()
 
             scrollers.removeAll(); pendingScrolls.removeAll(); snapOwed.removeAll(); materialNodes.removeAll(); contextNodes.removeAll(); contextAnchors.removeAll()
-            routeBandsRead.removeAll(); sidesHeld = false
             geometryApplied.removeAll(); placedAnew.removeAll(); gridMoved.removeAll(); awaitingFrame.removeAll()
             announcedModal = nil; modalViews.removeAllObjects()
             fieldsWaiting.removeAll(); regionsUntold.removeAll(); regionMeasures = PositionArea.MeasureCache()

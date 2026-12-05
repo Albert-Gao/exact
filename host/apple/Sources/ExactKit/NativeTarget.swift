@@ -145,7 +145,7 @@ package final class ExactNativeTarget {
             }
             session.applyUnlessEmpty(batch)
             #if os(iOS)
-            if batch.ops.isEmpty, session.ownerLayout { session.presenter.owners.noteExternalInput() }
+            if batch.ops.isEmpty { session.presenter.owners.noteExternalInput() }
             #endif
         }
     }

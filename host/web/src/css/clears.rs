@@ -16,7 +16,7 @@ pub(super) fn push(out: &mut String, id: StyleId, press: bool) -> bool {
         | TimelineScope | SafeAreaProperties | LayoutTransition | PressScale | PressHaptic
         | ControlSize | ControlCornerStyle | Fit | LineClamp | RotateAxis | TranslateZ
         | TranslatePercent | SymbolRendering | TintAdjustment | SymbolPalette | SymbolValue
-        | SymbolEffect | ContentTransition | ScrollEdgeEffect | HoverEffect | SmartInvert
+        | SymbolEffect | ContentTransition | HoverEffect | SmartInvert
         | AnimationTrigger | AnchorTop | AnchorBottom => return false,
         // The name and the drag code's copy of it (css.rs).
         ScrollTimelineName => {
@@ -29,9 +29,6 @@ pub(super) fn push(out: &mut String, id: StyleId, press: bool) -> bool {
         // A clear is unsaid, as `auto` is (selection.rs): no declaration, so the
         // page's sheet decides.
         UserSelect => {}
-        // The route clearance opt-out writes nothing (css.rs), as the web clears no route (LLP 1123 D17), so neither
-        // does a clear
-        SafeArea => {}
         // The absent part uses the shell's platform placeholder fallback.
         PlaceholderColor => out.push_str("--exact-placeholder-color:initial;"),
         // And the platform's dim beneath a dialog.

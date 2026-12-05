@@ -1159,10 +1159,6 @@ fn collect_reads<'a>(
 /// Record effective length-row `VarCall`s keyed by each lowered `StyleId`, so
 /// later shorthand or longhand rows override earlier ones accurately.
 fn record_length_row(attr: &Attr, prop: &str, out: &mut BTreeMap<u16, Vec<VarCall>>) {
-    // Retired `--exact-safe-area-inset-*` overrides are not calc readers (`owner.rs`).
-    if prop.starts_with("--exact-safe-area-inset-") {
-        return;
-    }
     match tags::attr_valued(prop, &attr.value) {
         Some(AttrTarget::Styles(ids)) => {
             let dim_ids: Vec<u16> = ids

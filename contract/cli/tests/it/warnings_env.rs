@@ -3,7 +3,7 @@ use super::warnings::warned;
 #[test]
 fn the_windows_env_in_a_route_is_named_with_the_routes_var() {
     // Not every host defines an owner's name for a region or a segment, so neither is warned.
-    let src = "routes nav\n  home \"/\"\ncomponent App\n  view\n    main navigationKey=`${top(nav).id}` width=\"100%\" height=\"100%\"\n      for e in stack(nav) key=e.id\n        column navigationKey=`${e.id}`\n          text \"x\" padding-top=\"calc(env(safe-area-inset-top) + 8px)\"\n          text \"y\" width=\"env(viewport-segment-width 0 0)\" padding-left=\"var(--exact-safe-area-inset-left)\"\n          text \"region\" padding-left=\"env(-exact-layout-margins-inset-left)\"\n          dialog\n            text \"z\" padding-top=\"env(safe-area-inset-top)\"\n      text \"outside\" padding-top=\"env(safe-area-inset-top)\"\n";
+    let src = "routes nav\n  home \"/\"\ncomponent App\n  view\n    main navigationKey=`${top(nav).id}` width=\"100%\" height=\"100%\"\n      for e in stack(nav) key=e.id\n        column navigationKey=`${e.id}`\n          text \"x\" padding-top=\"calc(env(safe-area-inset-top) + 8px)\"\n          text \"y\" width=\"env(viewport-segment-width 0 0)\" padding-left=\"var(--exact-safe-area-inset-left)\"\n          text \"region\" padding-left=\"var(--exact-layout-margins-inset-left)\"\n          dialog\n            text \"z\" padding-top=\"env(safe-area-inset-top)\"\n      text \"outside\" padding-top=\"env(safe-area-inset-top)\"\n";
     let (result, warnings) = contract::compile_warned(src);
     result.unwrap_or_else(|e| panic!("{e}\n{src}"));
     let owner: Vec<_> = warnings
@@ -60,11 +60,10 @@ fn ids(src: &str, id: &str) -> Vec<u32> {
 
 #[test]
 fn owner_env_suggestions_compile() {
-    let inset = r#"--exact-safe-area-inset-top="calc(env(safe-area-inset-top) + 8px)""#;
     let src = format!(
         "style RoutePadding\n  @media (min-width: 600px)\n    padding-bottom=\"env(safe-area-inset-bottom)\"\n\n{}",
         sided(
-            inset,
+            "",
             concat!(
                 "          view padding-top=\"env(safe-area-inset-top)\"\n",
                 "          view width=\"env(safe-area-inset-left)\"\n",
@@ -85,7 +84,6 @@ fn owner_env_suggestions_compile() {
         .collect();
     let mut lines: Vec<_> = owner.iter().map(|w| w.span.line).collect();
     lines.sort_unstable();
-    // Line 11 sets the route's own inset over the window's and is not warned.
     assert_eq!(lines, [3, 12, 13, 14, 15, 16, 17, 18], "{owner:#?}");
 
     let mut fixed: Vec<_> = src.lines().map(str::to_owned).collect();
@@ -149,50 +147,6 @@ fn window_env_warns_in_route_content_and_headers_drawn_there() {
         lines.sort_unstable();
         assert_eq!(lines, expected, "{src}");
     }
-}
-
-#[test]
-fn a_side_turned_off_and_read_nowhere_is_named() {
-    // The colour fills the display, and the words pad only the top: beside a
-    // side bar they are drawn under it.
-    let top_only = sided(
-        "-exact-safe-area=\"none\"",
-        "          text \"x\" padding-top=\"var(--exact-safe-area-inset-top)\"\n",
-    );
-    assert_eq!(
-        ids(&top_only, "lower-safe-area-unpadded"),
-        [7],
-        "{top_only}"
-    );
-    // One side read leaves the other named.
-    let left_only = sided(
-        "-exact-safe-area=\"left right\"",
-        "          text \"x\" padding-left=\"calc(20px + var(--exact-safe-area-inset-left))\"\n",
-    );
-    let (_, warnings) = contract::compile_warned(&left_only);
-    let named = warnings
-        .iter()
-        .find(|w| w.id == "lower-safe-area-unpadded")
-        .unwrap_or_else(|| panic!("{warnings:?}"));
-    assert!(
-        named.message.contains("the display's right side")
-            && named
-                .message
-                .contains("`padding-right=\"var(--exact-safe-area-inset-right)\"`"),
-        "{named:?}"
-    );
-    // Both read, in a choice or beside a bar's inset, or a spacing the compiler cannot read.
-    for rows in [
-        "          text \"x\" padding-left=\"var(--exact-safe-area-inset-left)\" padding-right=(e.id == 0 ? \"var(--exact-safe-area-inset-right)\" : \"calc(20px + var(--exact-safe-area-inset-right))\")\n",
-        "          text \"x\" padding-right=\"var(--exact-bar-inset-end)\"\n",
-        "          text \"x\" padding-left=e.id\n",
-    ] {
-        let src = sided("-exact-safe-area=\"left right\"", rows);
-        assert_eq!(ids(&src, "lower-safe-area-unpadded"), [0u32; 0], "{src}");
-    }
-    // The top alone is a picture under the bar: no side is off.
-    let top = sided("-exact-safe-area=\"top\"", "          text \"x\"\n");
-    assert_eq!(ids(&top, "lower-safe-area-unpadded"), [0u32; 0], "{top}");
 }
 
 fn app(body: &str) -> String {

@@ -230,8 +230,7 @@ impl<D: DataSource> Host<D> {
             wanted.extend(placed.into_iter().map(|id| (id, HostCover::Whole)));
         }
         let (mut routes, mut tabs, mut stacks) = (Vec::new(), None, Vec::new());
-        let (mut locals, mut bands, mut chrome, mut sheet_modals) = (
-            BTreeMap::new(),
+        let (mut bands, mut chrome, mut sheet_modals) = (
             BTreeMap::new(),
             BTreeMap::new(),
             BTreeMap::new(),
@@ -286,18 +285,6 @@ impl<D: DataSource> Host<D> {
                 .unwrap_or([env.top, env.right, env.bottom, env.left]);
             let (width, height) = self.viewport();
             let (sheet_margin, _) = crate::presenter::sheet_span(width);
-            let split = self.navigation.split.active.as_ref();
-            let page_origin = |id: ViewId| -> (f32, f32) {
-                let (mut x, mut y) = (0.0, 0.0);
-                let mut at = Some(id);
-                while let Some(cur) = at {
-                    let Some(n) = kernel.node(cur) else { break };
-                    x += n.frame.x;
-                    y += n.frame.y;
-                    at = n.parent;
-                }
-                (x, y)
-            };
             let sides = |x: f32, end: f32| {
                 (
                     (safe[3] - x.max(0.)).max(0.),
@@ -329,18 +316,6 @@ impl<D: DataSource> Host<D> {
                                 kept_tablist = Some(tablist);
                             }
                         }
-                    }
-                }
-            }
-            if let Some((s, id)) = split.and_then(|s| Some((s, s.placeholder?))) {
-                if let Some(n) = kernel.node(id) {
-                    let (px, py, _, _) = s.pane();
-                    let (x, y) = (px + n.frame.x, py + n.frame.y);
-                    let (left, right) = sides(x, x + n.frame.width);
-                    let (top, bottom) = vertical(y, y + n.frame.height);
-                    let cover = [top, right, bottom, left];
-                    if cover != [0.0; 4] {
-                        wanted.insert(id, HostCover::Edges(cover));
                     }
                 }
             }
@@ -395,7 +370,6 @@ impl<D: DataSource> Host<D> {
                             foot,
                             (safe[3] - sheet_margin).max(0.0),
                         ];
-                        locals.insert(*route, cover);
                         bands.insert(*route, cover);
                         let fitted = modal
                             .props
@@ -409,7 +383,6 @@ impl<D: DataSource> Host<D> {
                                 fitted,
                             },
                         );
-                        wanted.insert(*route, HostCover::Edges(cover));
                         continue;
                     }
                     // A presented route starts a stack of its own (LLP
@@ -441,34 +414,10 @@ impl<D: DataSource> Host<D> {
                             sheet: false,
                         });
                     }
-                    let frame = node.frame;
-                    // A split route's frame is local to its column; other routes
-                    // accumulate ancestor offsets (such as a tabpanel) into page space.
-                    let (x, y) = match split.and_then(|s| s.column(*route)) {
-                        Some(c) => (frame.x + c.0, frame.y + c.1),
-                        None => page_origin(*route),
-                    };
-                    let (left, right) = sides(x, x + frame.width);
-                    let (unsafe_top, unsafe_bottom) = vertical(y, y + frame.height);
-                    let transparent = node.props.str(PropId::NavigationBar) == Some("transparent");
-                    let cover_top = if transparent {
-                        0.0
-                    } else {
-                        top.max(unsafe_top)
-                    };
-                    let cover = [cover_top, right, below.max(unsafe_bottom), left];
-                    if cover != [0.0; 4] {
-                        wanted.insert(*route, HostCover::Edges(cover));
-                    }
-                    // The page supplies the local sides used to position a route.
-                    // Feeding its resulting overlap back into those lengths can
-                    // move the route straight back under the cutout.
+                    // Each route's update carries the band its bars take (LLP 1123 D2, D3).
                     let band = [top.max(safe[0]), safe[1], below.max(safe[2]), safe[3]];
                     bands.insert(*route, band);
                     chrome.insert(*route, [top, 0.0, below, 0.0]);
-                    if band != [0.0; 4] {
-                        locals.insert(*route, band);
-                    }
                 }
             }
             stacks = all;
@@ -489,21 +438,17 @@ impl<D: DataSource> Host<D> {
             };
             wanted.insert(*id, cover);
         }
-        // Under the owner layout each route's update carries the band its bars take, which its content root clears
+        // Each route's update carries the band its bars take, which its content root clears
         // (LLP 1123 D2, D3): no cover pads an owner, while what a bar or the shell takes whole and non-owner
-        // page chrome (an authored custom tablist under `viewport-fit="auto"`, D1) keep theirs
-        if self.runner.kernel().owner_layout() {
-            wanted.retain(|id, cover| *cover == HostCover::Whole || Some(*id) == kept_tablist);
-        }
+        // page chrome (an authored custom tablist under `viewport-fit="auto"`, D1) keep theirs.
+        wanted.retain(|id, cover| *cover == HostCover::Whole || Some(*id) == kept_tablist);
         let bars = &mut self.navigation.bars;
-        let owner_layout = self.runner.kernel().owner_layout();
-        let band_changed = owner_layout && (bars.bands != bands || bars.chrome != chrome);
+        let band_changed = bars.bands != bands || bars.chrome != chrome;
         bars.routes = routes;
         bars.bands = bands;
         bars.sheet_modals = sheet_modals;
         bars.authored_tablist = tracked_tablist;
         (bars.root, bars.tabs, bars.stacks, bars.chrome) = (root, tabs, stacks, chrome);
-        let held_locals = std::mem::replace(&mut bars.locals, locals);
         let before = std::mem::replace(&mut bars.covers, wanted);
         self.navigation.lifted = (self.navigation.bars.covers.iter())
             .filter(|(_, cover)| **cover == HostCover::Whole)
@@ -520,7 +465,6 @@ impl<D: DataSource> Host<D> {
         let env = self.runner.kernel().arena().env();
         let cur_env_safe = [env.top, env.right, env.bottom, env.left];
         if from_commit
-            && owner_layout
             && self.navigation.bars.presents
             && self.safe_area.owner_snapshot.as_ref().is_some_and(|snap| {
                 snap.rooms == cur_rooms
@@ -615,16 +559,6 @@ impl<D: DataSource> Host<D> {
                     Ok(()) => changed = true,
                     Err(e) => eprintln!("exact: bars: {e:?}"),
                 }
-            }
-        }
-        let locals = &self.navigation.bars.locals;
-        let gone = held_locals.keys().filter(|id| !locals.contains_key(id));
-        let told = gone.map(|id| (*id, None));
-        let told = told.chain(locals.iter().map(|(id, insets)| (*id, Some(*insets))));
-        for (id, insets) in told.collect::<Vec<_>>() {
-            // A node gone took its insets with it
-            if kernel.node(id).is_some() {
-                changed |= kernel.set_local_insets(id, insets).unwrap_or(false);
             }
         }
         changed || band_changed

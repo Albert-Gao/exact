@@ -492,11 +492,11 @@ fn subtitle_font_scale_grows_live_across_thresholds_and_behind_sheet() {
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 66.0);
     assert_eq!(p.rect_of(id(&p, "detail-body")).unwrap().1, 52.0 + 66.0);
     assert_eq!(
-        p.host().kernel().local_insets(home).unwrap()[0],
+        p.host().kernel().owner_band(home).unwrap()[0],
         52.0 + 64.0
     );
     assert_eq!(
-        p.host().kernel().local_insets(detail).unwrap()[0],
+        p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 66.0
     );
     let config_15 = owner_config(&mut p, detail);
@@ -507,11 +507,11 @@ fn subtitle_font_scale_grows_live_across_thresholds_and_behind_sheet() {
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 88.0);
     assert_eq!(p.rect_of(id(&p, "detail-body")).unwrap().1, 52.0 + 88.0);
     assert_eq!(
-        p.host().kernel().local_insets(home).unwrap()[0],
+        p.host().kernel().owner_band(home).unwrap()[0],
         52.0 + 64.0
     );
     assert_eq!(
-        p.host().kernel().local_insets(detail).unwrap()[0],
+        p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 88.0
     );
     let config_2x = owner_config(&mut p, detail);
@@ -523,11 +523,11 @@ fn subtitle_font_scale_grows_live_across_thresholds_and_behind_sheet() {
     assert_eq!(p.set_device(&device_at(2.5)), None);
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 110.0);
     assert_eq!(
-        p.host().kernel().local_insets(home).unwrap()[0],
+        p.host().kernel().owner_band(home).unwrap()[0],
         52.0 + 70.0
     );
     assert_eq!(
-        p.host().kernel().local_insets(detail).unwrap()[0],
+        p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 110.0
     );
 
@@ -544,13 +544,13 @@ fn subtitle_font_scale_grows_live_across_thresholds_and_behind_sheet() {
     assert_eq!(p.set_text_scale(2.0), None);
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 88.0);
     assert_eq!(
-        p.host().kernel().local_insets(detail).unwrap()[0],
+        p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 88.0
     );
     assert_eq!(p.set_device(&device_at(1.0)), None);
     assert_eq!(p.bars().0.unwrap().frame[3], 52.0 + 64.0);
     assert_eq!(
-        p.host().kernel().local_insets(detail).unwrap()[0],
+        p.host().kernel().owner_band(detail).unwrap()[0],
         52.0 + 64.0
     );
 

@@ -278,19 +278,6 @@ fn a_scrollers_own_bar_stays_on_its_scrollport_over_its_content() {
     .unwrap();
     assert!(error.is_none(), "{error:?}");
     let (port, bar) = (id(&p, "port"), id(&p, "bar"));
-    p.frame();
-    assert!(
-        p.host().kernel().scrollport_bars(port).is_empty(),
-        "no bars on scrollports until the kernel lays them"
-    );
-    p.scroll.insert(port, (0., 100.));
-    assert_ne!(
-        pixel(&mut p, 150., 110.),
-        GREY,
-        "off, the bar scrolls away with the content"
-    );
-    p.host.runner_mut().kernel_mut().set_owner_layout(true);
-    p.scroll.insert(port, (0., 0.));
     let _ = p.after_commit();
     p.frame();
     assert_eq!(p.host().kernel().scrollport_bars(port), vec![bar]);
@@ -578,7 +565,6 @@ fn under_the_owner_layout_a_scroller_with_nothing_to_clear_keeps_no_claim() {
     )
     .unwrap();
     assert!(error.is_none(), "{error:?}");
-    p.host.runner_mut().kernel_mut().set_owner_layout(true);
     assert_eq!(p.after_commit(), None);
     p.frame();
     let key = p.host().kernel().node(id(&p, "port")).unwrap().key;
@@ -615,7 +601,6 @@ fn under_the_owner_layout_an_overflowing_scroller_takes_no_phantom_band_claim() 
     )
     .unwrap();
     assert!(error.is_none(), "{error:?}");
-    p.host.runner_mut().kernel_mut().set_owner_layout(true);
     assert_eq!(p.after_commit(), None);
     p.frame();
     let port = id(&p, "port");
@@ -710,7 +695,6 @@ fn sync_reach_applies_and_clears_box_extension_under_owner_layout() {
     )
     .unwrap();
     assert!(error.is_none(), "{error:?}");
-    p.host.runner_mut().kernel_mut().set_owner_layout(true);
     assert_eq!(p.after_commit(), None);
     p.frame();
     let (root, card) = (id(&p, "root"), id(&p, "card"));
@@ -751,7 +735,6 @@ fn sync_reach_clears_box_reach_and_scroll_claim_when_nodes_leave_sets() {
     )
     .unwrap();
     assert!(error.is_none(), "{error:?}");
-    p.host.runner_mut().kernel_mut().set_owner_layout(true);
     let mut session = exact_kernel::SessionUpdate::default();
     session.band = [50., 0., 0., 0.];
     p.host
@@ -809,7 +792,6 @@ fn sync_reach_prunes_dead_nodes_and_bumps_generation_with_surviving_boxes() {
     )
     .unwrap();
     assert!(error.is_none(), "{error:?}");
-    p.host.runner_mut().kernel_mut().set_owner_layout(true);
     let mut session = exact_kernel::SessionUpdate::default();
     session.band = [50., 0., 0., 0.];
     p.host

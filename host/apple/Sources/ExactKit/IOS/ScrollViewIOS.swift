@@ -870,9 +870,7 @@ extension NodeView {
         guard extras?.nativeScrollView !== view else { return }
         presenter?.pinnedRoom.forget(scrollView, node: self)
         resetScrollSnap()
-        if pageBand != .zero { setPageBand(.zero) } // the scroll view leaving gives its band back (LLP 1130 D3)
-        setSideReach(.zero)
-        if reach != .zero || reachGiven { more.reach = .zero; more.reachGiven = false } // and its reach, which its successor takes anew (LLP 1123 D13)
+        if reach != .zero || reachGiven { more.reach = .zero; more.reachGiven = false } // its reach goes, which its successor takes anew (LLP 1123 D13)
         more.nativeScrollView = view
         more.nativeScrollSnap = view.map { _ in ScrollSnap.State() }
         more.nativeScrollDelegate = view?.delegate

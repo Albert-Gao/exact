@@ -71,14 +71,9 @@ extension Presenter {
         if fixed.center != viewport.center { fixed.center = viewport.center }
     }
 
-    /// Writes `amount` as the session viewport's visual-viewport keyboard inset: through D14's writer
-    /// under the owner layout (LLP 1123 stage 5), or `keyboardViewportInset` under legacy layout.
+    /// Writes `amount` as the session viewport's visual-viewport keyboard inset through D14's writer (LLP 1123).
     func applyViewportKeyboardInset(_ amount: CGFloat) {
         let owner = viewport.superview ?? viewport
-        guard session?.ownerLayout == true else {
-            keyboardViewportInset.apply(amount, to: viewport)
-            return
-        }
         if amount > 0 {
             pinnedRoom.adoptImplicit(viewport, in: owner)
         } else if viewport.writtenWhole || documentFixed || dialogs.top != nil || keyboardTop == nil {

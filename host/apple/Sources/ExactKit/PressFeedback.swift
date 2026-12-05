@@ -357,7 +357,7 @@ extension NodeView {
     /// (LLP 1083), a keyboard toolbar's lift and a context preview's projection.
     var hostPlacement: CGAffineTransform {
         let tx = layoutOffset.x + stickyOffset.x
-        let ty = layoutOffset.y - keyboardLift + stickyOffset.y + controlRide
+        let ty = layoutOffset.y - keyboardLift + stickyOffset.y
         let placed = (tx == 0 && ty == 0) ? contextTransform
             : (contextTransform.isIdentity ? CGAffineTransform(translationX: tx, y: ty) : CGAffineTransform(translationX: tx, y: ty).concatenating(contextTransform))
         // A zoomable scroller's child, scaled about its box's top left and

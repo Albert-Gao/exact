@@ -373,10 +373,10 @@ extension UIScrollView {
         return own.writtenWhole || ownerLayoutScroller
     }
 
-    /// Whether it is a box's scroll view or a grouped list's collection in a session under the owner layout.
+    /// Whether it is a box's scroll view or a grouped list's collection in a live session.
     private var ownerLayoutScroller: Bool {
         let node = self is Viewport ? nil : (self as? ScrollView)?.scrollingNode ?? (self as? any GroupedScroller)?.scrollingNode
-        return node?.presenter?.session?.ownerLayout == true
+        return node?.presenter?.session != nil
     }
 
     /// Adjusted content insets excluding content-only reveal room on a host-owned scroll view

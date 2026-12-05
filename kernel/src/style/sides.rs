@@ -259,7 +259,7 @@ impl Dimension {
     pub fn directionless(&self) -> bool {
         !matches!(
             self,
-            Self::Env(..) | Self::Region(..) | Self::Segment(..) | Self::Compare(..)
+            Self::Env(..) | Self::Segment(..) | Self::Compare(..)
         )
     }
 }

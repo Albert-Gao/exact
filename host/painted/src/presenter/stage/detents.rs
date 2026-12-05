@@ -682,14 +682,7 @@ impl<D: DataSource> Presenter<D> {
         let kernel = self.host.kernel();
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         let (incarnation, _, _) = kernel.layout_stamp();
-        (
-            incarnation,
-            self.stage.passes.1,
-            route,
-            modal,
-            kernel.owner_layout(),
-        )
-            .hash(&mut hasher);
+        (incarnation, self.stage.passes.1, route, modal).hash(&mut hasher);
         let bars = self.host.bars();
         let env = kernel.arena().env();
         let mut band =

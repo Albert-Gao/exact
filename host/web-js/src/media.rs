@@ -136,11 +136,10 @@ pub(crate) fn populate(
             let v = crate::style::literal(plan, plan.code(row.expr))
                 .ok_or_else(|| format!("node {node_idx}: `@media` row must be literal"))?;
             let style = if bridge::unsets(row.id, &v) {
-                // A form the browser has no counterpart for clears nothing, nor does the route clearance opt-out
-                // the web has no use for (LLP 1123 D17)
+                // A form the browser has no counterpart for clears nothing (LLP 1123 D17)
                 let style = StyleId::from_bit(row.id as u32);
                 if let Some(style) = style.filter(|s| {
-                    exact_web::css::browserless_form(*s).is_none() && *s != StyleId::SafeArea
+                    exact_web::css::browserless_form(*s).is_none()
                 }) {
                     let kw = v.as_str().unwrap_or("unset");
                     let _ = write!(clears, "{}:{kw};", crate::style::css_property(style));

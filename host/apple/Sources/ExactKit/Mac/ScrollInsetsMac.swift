@@ -239,9 +239,9 @@ extension NSScrollView {
         ScrollInsetsMac.claim(of: self) != nil || ownerLayoutScroller
     }
 
-    /// Whether it is a box's scroll view in a session under the owner layout.
+    /// Whether it is a box's scroll view in a live session.
     private var ownerLayoutScroller: Bool {
-        (self as? ChainingScrollView)?.pointerOwner?.presenter?.session?.ownerLayout == true
+        (self as? ChainingScrollView)?.pointerOwner?.presenter?.session != nil
     }
 }
 #endif

@@ -600,25 +600,12 @@ fn runtime_row(a: &Attr) -> bool {
     use exact_kernel::StyleCodec;
     let rows = tags::rows(a);
     !rows.is_empty()
-        && !rows.iter().any(|r| local_inset(*r))
         && rows.iter().all(|r| {
             matches!(
                 r.codec(),
                 StyleCodec::Dimension | StyleCodec::SafeAreaProperties
             )
         })
-}
-
-/// Whether `row` overrides a content owner's local inset, which the kernel
-/// resolves before any custom property, so it reads none.
-fn local_inset(row: StyleId) -> bool {
-    matches!(
-        row,
-        StyleId::LocalInsetTop
-            | StyleId::LocalInsetRight
-            | StyleId::LocalInsetBottom
-            | StyleId::LocalInsetLeft
-    )
 }
 
 /// The first refusal in a value: why, the literal's text, where.
@@ -1095,10 +1082,6 @@ fn refusal(a: &Attr, why: Why, literal: &str, span: Span, tokens: &Tokens) -> Lo
             "lower-attr-value",
             format!("{written}: `--{name}` is no name a host defines: `--exact-*` names are the host's own, and a value reads only {}; a style is the author's `-exact-` name", crate::values::HOST_NAMES),
         ),
-        Why::Segment(name) if tags::rows(a).into_iter().any(local_inset) => (
-            "lower-attr-value",
-            format!("{written}: `{}` sets the content owner's inset, which no report of the owner's segments reaches, so it reads no owner segment (`--{name}`); write the length it holds, or read the segment in the lengths that pad by the inset", a.name),
-        ),
         Why::Segment(name) => (
             "lower-attr-value",
             format!("{written}: `--{name}` is a field of the owner's segment, a length that a length (`padding`, `width`, …) or a declaration reads; `{}` reads none", a.name),
@@ -1110,10 +1093,6 @@ fn refusal(a: &Attr, why: Why, literal: &str, span: Span, tokens: &Tokens) -> Lo
         Why::Token(name) => (
             "lower-attr-value",
             format!("`{}`: `{name}` is a token of this app's design, and `var(--{name})` reads the token, so no node declares a custom property of that name; name the property otherwise", a.name),
-        ),
-        Why::Runtime(name) if tags::rows(a).into_iter().any(local_inset) => (
-            "lower-attr-value",
-            format!("{written}: `{}` sets the content owner's inset, which the kernel resolves before any custom property, so it reads none; write the length `--{name}` holds", a.name),
         ),
         Why::Runtime(name) => (
             "lower-attr-value",

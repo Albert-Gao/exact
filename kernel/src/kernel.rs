@@ -42,7 +42,8 @@ pub(crate) mod margins;
 pub(crate) mod observe;
 mod observed_max;
 pub(crate) mod owner;
-mod owner_layout;
+#[cfg(test)]
+mod owner_layout_tests;
 mod owner_update;
 mod provenance;
 pub(crate) mod readers;
@@ -73,7 +74,7 @@ pub(crate) use cover::{
     children_changed as cover_children_changed, contributed_padding as cover_padding, is_room,
     layout_hidden, restyle as restyle_cover, room_moves, style_changed as cover_style_changed,
 };
-pub use cover::{credited_edges, HostCover};
+pub use cover::HostCover;
 pub use edge_bar::BarEdgeEffect;
 pub use keyboard::{Keyboard, KeyboardFacts, KeyboardPolicy, KeyboardReport, PairedSearch};
 pub use margins::OwnerMargins;

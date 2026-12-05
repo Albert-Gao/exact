@@ -1241,6 +1241,14 @@ pub(crate) fn css_hint(name: &str) -> Option<String> {
             "; leave it off: {}",
             crate::edits::MARKER_POSITION
         )),
+        "-exact-safe-area" => Some(
+            "; `-exact-safe-area` was retired in favour of `-exact-safe-area-ignore` (for example `-exact-safe-area-ignore=\"container\"` or `-exact-safe-area-ignore=\"container top\"`)"
+                .into(),
+        ),
+        "-exact-scroll-edge-effect" => Some(
+            "; `-exact-scroll-edge-effect` was split into `-exact-scroll-edge-effect-style` (`\"soft\"`, `\"hard\"`, or edge-qualified like `\"top soft\"`) and `-exact-scroll-edge-effect-hidden`"
+                .into(),
+        ),
         _ => None,
     }
 }
