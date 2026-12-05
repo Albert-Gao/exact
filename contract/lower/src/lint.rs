@@ -1242,11 +1242,11 @@ pub(crate) fn css_hint(name: &str) -> Option<String> {
             crate::edits::MARKER_POSITION
         )),
         "-exact-safe-area" => Some(
-            "; `-exact-safe-area` was retired in favour of `-exact-safe-area-ignore` (for example `-exact-safe-area-ignore=\"container\"` or `-exact-safe-area-ignore=\"container top\"`)"
+            "; `-exact-safe-area` was retired in favour of `-exact-safe-area-ignore`: `none` is `-exact-safe-area-ignore=\"container\"`, edges are `-exact-safe-area-ignore=\"container <edges>\"`, and `auto` is the default. `contract migrate` rewrites them"
                 .into(),
         ),
         "-exact-scroll-edge-effect" => Some(
-            "; `-exact-scroll-edge-effect` was split into `-exact-scroll-edge-effect-style` (`\"soft\"`, `\"hard\"`, or edge-qualified like `\"top soft\"`) and `-exact-scroll-edge-effect-hidden`"
+            "; `-exact-scroll-edge-effect` was split per edge: `soft` is `-exact-scroll-edge-effect-style=\"top right bottom left soft\"` (or `hard`), `none` is `-exact-scroll-edge-effect-hidden=\"top right bottom left\"`, and `automatic` is the default. `contract migrate` rewrites them"
                 .into(),
         ),
         _ => None,
