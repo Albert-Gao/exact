@@ -193,6 +193,9 @@ package struct OwnerUpdateIOS: Equatable {
             update.keyboard = .dismissed
             if var keys = sampler.sample {
                 keys.frame = view.convert(keys.frame, from: window).offsetBy(dx: -origin.x, dy: -origin.y)
+                // Across the view's width while docked, as UIKit's keyboard layout guide spans a view then: a route
+                // that slides in during an interactive pop is covered by the keys before it lands under them
+                if keys.docked { keys.frame = CGRect(x: 0, y: keys.frame.minY, width: view.bounds.width, height: keys.frame.height) }
                 update.keyboard = .shown(keys)
             }
         }
