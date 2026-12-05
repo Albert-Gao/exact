@@ -266,8 +266,6 @@ package final class Presenter {
     var hingeReported = false
     /// The keyboard's overlap with the viewport before avoidance, derived by `ExactView.fit`.
     package var keyboardInset: CGFloat = 0
-    /// The keyboard's own contribution to the viewport's shared insets.
-    let keyboardViewportInset = KeyboardInset()
     /// What scrollers took below their content to show a field above pinned content, while the keyboard is up (`PinnedRoom`).
     package let pinnedRoom = PinnedRoom()
     /// A native prompt outside the session's mounts, associated by its creator.

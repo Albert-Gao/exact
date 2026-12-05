@@ -155,9 +155,9 @@ final class DialogTopLayerIOSTests: XCTestCase {
     }
 
     /// The dialog fixture (`dialog-sheet-reads.contract`) booted in a scene's window.
-    private func boot(_ scene: UIWindowScene, ownerLayout: Bool = false) throws -> ExactSession {
+    private func boot(_ scene: UIWindowScene) throws -> ExactSession {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["EXACT_DIALOG_SHEET_READS_PLAN"], "build.mjs --test --ios compiles the fixture's plan")
-        let session = ExactApp.shared.makeSession(label: "dialog-top-layer", ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: "dialog-top-layer")
         self.session = session
         let view = ExactView(session: session), host = UIViewController()
         let window = UIWindow(windowScene: scene)
@@ -355,7 +355,7 @@ final class DialogTopLayerIOSTests: XCTestCase {
         #if EXACT_INSPECT
         ScrollInsetsIOS.foreignWrites.removeAll()
         #endif
-        let session = try boot(scene, ownerLayout: true), p = session.presenter
+        let session = try boot(scene), p = session.presenter
 
         // 1. Sheet branch with `additionalSafeAreaInsets` beyond the device band.
         p.dialogCommand("showModal", "responsive")

@@ -209,9 +209,6 @@ package final class ArrangementHost {
 
     package init(_ presenter: Presenter) { self.presenter = presenter }
 
-    /// D14's writer owns every arranged pane's scroller insets.
-    package func insets(_ node: NodeView) -> Bool { false }
-
     func set(_ node: UInt32, controller: UIArrangementViewController?) -> Bool {
         guard let root = presenter.views[node] else { return false }
         if controller != nil, paneIDs(of: root) == nil { return false }

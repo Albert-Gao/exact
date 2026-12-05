@@ -30,12 +30,11 @@ final class OwnerUpdateMacTests: XCTestCase {
         return try Data(contentsOf: dir.appendingPathComponent("app.plan"))
     }
 
-    /// A session whose pane is shown as an owner in a container filling a full-size-content window, sampling owners, under
-    /// the owner layout where `ownerLayout`.
+    /// A session whose pane is shown as an owner in a container filling a full-size-content window, sampling owners.
     private static let paneText = "component App\n  view\n    column\n      column testId=\"pane\"\n        text \"Pane\"\n"
-    private func owner(ownerLayout: Bool = false, source: String = paneText) throws -> (ExactSession, NodeView, BlockView, NSWindow) {
+    private func owner(source: String = paneText) throws -> (ExactSession, NodeView, BlockView, NSWindow) {
         _ = NSApplication.shared
-        let s = ExactApp.shared.makeSession(label: "owner-update-mac", ownerLayout: ownerLayout)
+        let s = ExactApp.shared.makeSession(label: "owner-update-mac")
         session = s
         // The pane lies in the page's root, as a split's pane does: a root is laid out in its offer, never in a block
         XCTAssertNil(s.boot(plan: try plan(source), size: CGSize(width: 600, height: 400)).error)
@@ -50,29 +49,23 @@ final class OwnerUpdateMacTests: XCTestCase {
         container.autoresizingMask = [.width, .height]
         content.addSubview(container)
         window.orderFront(nil)
-        if !ownerLayout { p.blocks.samplesOwners = true }
         p.blocks.show(node, in: container, block: .size(container.bounds.size))
         return (s, node, container, window)
     }
 
-    /// Under the owner layout an owner's update goes with its block (LLP 1123 D2), so its content root clears the band it
-    /// carries and its first box lies below the title bar its full-size content view spans, and no cover pads it (D3);
-    /// without the owner layout a cover pads it to the same place.
-    func testUnderTheOwnerLayoutAnOwnersUpdateGoesWithItsBlockAndNoCoverPadsIt() throws {
-        for on in [true, false] {
-            let (s, node, container, window) = try owner(ownerLayout: on)
-            let safe = container.safeAreaInsets.top
-            XCTAssertGreaterThan(safe, 0, "under the title bar")
-            let text = try XCTUnwrap(node.subviews.compactMap { $0 as? NodeView }.first)
-            let top = { text.convert(text.laidOutBox, to: container).minY }
-            let deadline = Date().addingTimeInterval(5)
-            while abs(top() - safe) > 0.5, Date() < deadline { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
-            XCTAssertEqual(top(), safe, accuracy: 0.5, "owner layout \(on): the first box lies below the title bar")
-            XCTAssertEqual(s.presenter.covers.delivered[node.id] != nil, !on, "owner layout \(on): a cover pads it only without the owner layout")
-            if on { XCTAssertTrue(s.presenter.blocks.pending.isEmpty, "its update went with its block") }
-            s.destroy(); session = nil
-            window.close(); windows.removeAll()
-        }
+    /// An owner's update goes with its block (LLP 1123 D2), so its content root clears the band it carries and its first
+    /// box lies below the title bar its full-size content view spans, and no cover pads it (D3).
+    func testAnOwnersUpdateGoesWithItsBlockAndNoCoverPadsIt() throws {
+        let (s, node, container, _) = try owner()
+        let safe = container.safeAreaInsets.top
+        XCTAssertGreaterThan(safe, 0, "under the title bar")
+        let text = try XCTUnwrap(node.subviews.compactMap { $0 as? NodeView }.first)
+        let top = { text.convert(text.laidOutBox, to: container).minY }
+        let deadline = Date().addingTimeInterval(5)
+        while abs(top() - safe) > 0.5, Date() < deadline { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
+        XCTAssertEqual(top(), safe, accuracy: 0.5, "the first box lies below the title bar")
+        XCTAssertNil(s.presenter.covers.delivered[node.id], "no cover pads it")
+        XCTAssertTrue(s.presenter.blocks.pending.isEmpty, "its update went with its block")
     }
 
     /// Under the owner layout a pane's scroller at its top reaches under the title bar, and D14's writer puts its content
@@ -80,7 +73,7 @@ final class OwnerUpdateMacTests: XCTestCase {
     /// its top content inset the band (LLP 1123 D13, D14).
     func testUnderTheOwnerLayoutAPanesScrollerReachesUnderTheTitleBarAndIsWritten() throws {
         let source = "component App\n  view\n    column\n      column testId=\"pane\" height=\"100%\"\n        scroll testId=\"list\" flex=1 min-height=0\n          column height=1000\n"
-        let (s, _, container, _) = try owner(ownerLayout: true, source: source)
+        let (s, _, container, _) = try owner(source: source)
         let list = try XCTUnwrap(s.presenter.views.values.first { $0.props["testId"] == "list" }), sv = try XCTUnwrap(list.scroll)
         let safe = container.safeAreaInsets.top
         XCTAssertGreaterThan(safe, 0, "under the title bar")
@@ -113,7 +106,7 @@ final class OwnerUpdateMacTests: XCTestCase {
                         text "Bump"
                       column height=1000
             """
-        let (s, _, container, window) = try owner(ownerLayout: true, source: source)
+        let (s, _, container, window) = try owner(source: source)
         let list = try XCTUnwrap(s.presenter.views.values.first { $0.props["testId"] == "list" })
         let sv = try XCTUnwrap(list.scroll)
         let safe = container.safeAreaInsets.top
@@ -157,8 +150,8 @@ final class OwnerUpdateMacTests: XCTestCase {
     /// entry via `viewDidMoveToWindow` alone (without `blocks.show`), keeps bordered `clipInsets` clearance, rewrites
     /// when an ancestor shifts its band or when its block is released back to the session view, skips unchanged
     /// scrollers so a resting offset is not jumped, clears stale `reach` when `overflow` becomes visible,
-    /// forgets active terms on destroy, and leaves `ownerLayout == false` legacy chrome writing untouched (LLP 1123 D14).
-    func testUnderTheOwnerLayoutWriterHoldCoversWindowEntryMovesReleaseWithdrawalAndLegacyMode() throws {
+    /// and forgets active terms on destroy (LLP 1123 D14).
+    func testTheWriterHoldCoversWindowEntryMovesReleaseAndWithdrawal() throws {
         _ = NSApplication.shared
         // 1. Creation hold before window mount + isolated `viewDidMoveToWindow` + `ExactView.syncInsets` + unchanged rewrite.
         let src1 = """
@@ -185,7 +178,7 @@ final class OwnerUpdateMacTests: XCTestCase {
                   button press=dropList testId="drop" height=20
                     text "Drop"
             """
-        let s = ExactApp.shared.makeSession(label: "mac-writer-hold-isolated", ownerLayout: true)
+        let s = ExactApp.shared.makeSession(label: "mac-writer-hold-isolated")
         session = s
         XCTAssertNil(s.boot(plan: try plan(src1), size: CGSize(width: 600, height: 400)).error)
         let list = try XCTUnwrap(s.presenter.views.values.first { $0.props["testId"] == "list" })
@@ -263,7 +256,7 @@ final class OwnerUpdateMacTests: XCTestCase {
         s.destroy(); session = nil
         window.close(); windows.removeAll()
         let src2 = "component App\n  view\n    column\n      column testId=\"pane\" height=\"100%\"\n        scroll testId=\"list\" flex=1 min-height=0\n          column height=1000\n"
-        let (s2, pane2, block2, win2) = try owner(ownerLayout: true, source: src2)
+        let (s2, pane2, block2, win2) = try owner(source: src2)
         let list2 = try XCTUnwrap(s2.presenter.views.values.first { $0.props["testId"] == "list" })
         let sv2 = try XCTUnwrap(list2.scroll)
         let d5 = Date().addingTimeInterval(5)
@@ -281,14 +274,6 @@ final class OwnerUpdateMacTests: XCTestCase {
         XCTAssertTrue(ScrollInsetsMac.claim(of: sv2)?.owner === hostView, "release rewrites claim owner to ExactView")
         s2.destroy(); session = nil
         win2.close(); hostWin.close(); windows.removeAll()
-
-        // 3. Legacy `ownerLayout: false` leaves writerHolds false before claim and after release.
-        let s3 = ExactApp.shared.makeSession(label: "mac-legacy-hold", ownerLayout: false)
-        session = s3
-        XCTAssertNil(s3.boot(plan: try plan(src2), size: CGSize(width: 600, height: 400)).error)
-        let list3 = try XCTUnwrap(s3.presenter.views.values.first { $0.props["testId"] == "list" })
-        let sv3 = try XCTUnwrap(list3.scroll)
-        XCTAssertFalse(sv3.writerHolds, "legacy mode does not hold before claim")
     }
 
     /// The session's update on AppKit (LLP 1123 D2): its band is the session view's safe area, the title bar over a
@@ -296,7 +281,7 @@ final class OwnerUpdateMacTests: XCTestCase {
     /// safe area (D13, D17), no keyboard, and the view among its relations; the kernel takes it.
     func testTheSessionsUpdateIsTheSessionViewsSafeArea() throws {
         _ = NSApplication.shared
-        let s = ExactApp.shared.makeSession(label: "session-update-mac", ownerLayout: true)
+        let s = ExactApp.shared.makeSession(label: "session-update-mac")
         session = s
         XCTAssertNil(s.boot(plan: try plan("component App\n  view\n    column\n      text \"Page\"\n"), size: CGSize(width: 600, height: 400)).error)
         let view = ExactView(session: s)
@@ -332,7 +317,7 @@ final class OwnerUpdateMacTests: XCTestCase {
                   column testId="contentBox" padding-top="var(--exact-window-content-safe-area-inset-top, 0px)"
                     text testId="contentText" "Content"
             """
-        let s = ExactApp.shared.makeSession(label: "plain-session-update-mac", ownerLayout: true)
+        let s = ExactApp.shared.makeSession(label: "plain-session-update-mac")
         session = s
         XCTAssertNil(s.boot(plan: try plan(source), size: CGSize(width: 600, height: 400)).error)
         let view = ExactView(session: s)

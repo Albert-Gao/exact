@@ -11,7 +11,7 @@ extension SplitIOSTests {
     /// The side band stands for the open iPhone Duo's beside the detail, which UIKit gives a controller as it places it.
     /// Book c, shown alone, is a route of its own in place of book a, with a header the bar takes.
     func testUnderTheOwnerLayoutADetailInPlaceIsLaidOutOnceWithItsBand() throws {
-        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular, ownerLayout: true)
+        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular)
         let host = try XCTUnwrap(window?.rootViewController)
         host.additionalSafeAreaInsets.right = 84
         let agent = Agent(session: session), navigation = session.presenter.navigationHost, split = try split(session)
@@ -33,7 +33,7 @@ extension SplitIOSTests {
     /// A commit that makes the detail and its notes above it shows the notes without a transition, UIKit placing only
     /// their controller: the notes wait for their block, and the book under them waits until a pop shows it.
     func testUnderTheOwnerLayoutADetailAndItsNotesMadeInOneCommitWait() throws {
-        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular, ownerLayout: true)
+        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular)
         let host = try XCTUnwrap(window?.rootViewController)
         host.additionalSafeAreaInsets.right = 84
         let agent = Agent(session: session), split = try split(session)
@@ -58,7 +58,7 @@ extension SplitIOSTests {
     /// Book c, made under its notes in one commit, waits through the app's pop that shows it: UIKit places it as the pop
     /// begins, and its block lays it out, with the band, though the pop's commit changed its stack.
     func testUnderTheOwnerLayoutABookUnderItsNotesWaitsThroughThePop() throws {
-        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular, ownerLayout: true)
+        let session = try boot(size: CGSize(width: 1100, height: 800), width: .regular)
         let host = try XCTUnwrap(window?.rootViewController)
         host.additionalSafeAreaInsets.right = 84
         let agent = Agent(session: session), split = try split(session)
@@ -80,7 +80,7 @@ extension SplitIOSTests {
     /// A collapsed split pushes the detail, which arrives with UIKit's transition: no stack shows it in place, and the
     /// commit lays it out as it lays out any pushed route.
     func testUnderTheOwnerLayoutACollapsedSplitPushesTheDetailWithNothingWaiting() throws {
-        let session = try boot(ownerLayout: true)
+        let session = try boot()
         let agent = Agent(session: session), navigation = session.presenter.navigationHost, split = try split(session)
         XCTAssertTrue(split.controller.isCollapsed)
         XCTAssertEqual(navigation.stacksInPlace, [], "a collapsed split pushes its detail")

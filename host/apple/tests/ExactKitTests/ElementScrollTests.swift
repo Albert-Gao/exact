@@ -791,7 +791,7 @@ final class ElementScrollTests: XCTestCase {
         let env = ProcessInfo.processInfo.environment
         let path = try XCTUnwrap(env["EXACT_FIXTURE_PLAN"], "build.mjs --test --ios compiles EXACT_FIXTURE_PLAN")
         let plan = try Data(contentsOf: URL(fileURLWithPath: path))
-        let session = ExactApp.shared.makeSession(label: "element-scroll-owner-cleared", ownerLayout: true)
+        let session = ExactApp.shared.makeSession(label: "element-scroll-owner-cleared")
         defer { session.destroy() }
         let view = ExactView(session: session), host = UIViewController()
         let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene

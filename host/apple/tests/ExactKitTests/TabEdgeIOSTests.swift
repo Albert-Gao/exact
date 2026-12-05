@@ -25,10 +25,10 @@ final class TabEdgeIOSTests: XCTestCase {
 
     private func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
-    func fixture(wholeScreen: Bool = false, ownerLayout: Bool = false) throws -> ExactSession {
+    func fixture(wholeScreen: Bool = false) throws -> ExactSession {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["EXACT_TAB_EDGE_PLAN"], "build.mjs --test --ios compiles the tab-edge fixture")
         ExactGroupedLists.install()
-        let session = ExactApp.shared.makeSession(label: "tab-edge", ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: "tab-edge")
         self.session = session
         let view = ExactView(session: session)
         let host = UIViewController()

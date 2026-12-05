@@ -83,7 +83,7 @@ extension Presenter {
     }
 
     /// Whether any descendant scroller of `route` already holds a non-zero kernel keyboard term
-    /// under the owner layout (`RouteController.fitContentViewport` paired-search fallback check).
+    /// (`RouteController.fitContentViewport` paired-search fallback check).
     package func hasKeyboardScroller(in route: NodeView) -> Bool {
         scrollers.contains { id in
             guard let node = views[id], node.isDescendant(of: route) else { return false }

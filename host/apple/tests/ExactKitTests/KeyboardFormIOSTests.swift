@@ -55,10 +55,10 @@ final class KeyboardFormIOSTests: XCTestCase {
             && abs(scroll.adjustedContentInset.bottom - window.bounds.maxY + bottom) < 0.5
     }
 
-    private func fixture(_ plan: String = "EXACT_KEYBOARD_PLAN", ownerLayout: Bool = false) throws -> ExactSession {
+    private func fixture(_ plan: String = "EXACT_KEYBOARD_PLAN") throws -> ExactSession {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment[plan], "build.mjs --test --ios compiles \(plan)")
         ExactGroupedLists.install()
-        let session = ExactApp.shared.makeSession(label: "keyboard-form", ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: "keyboard-form")
         self.session = session
         let view = ExactView(session: session)
         let host = UIViewController()
@@ -269,7 +269,7 @@ final class KeyboardFormIOSTests: XCTestCase {
         guard hostedWindowScene() != nil else {
             throw missing("scene", "keyboard ownership requires the hosted app responder chain")
         }
-        let session = try fixture(ownerLayout: true)
+        let session = try fixture()
         let p = session.presenter
         _ = Agent(session: session).tap(["id": Int(try node("tab-pinned").id)])
         let author = try node("pinned-author"), memo = try node("pinned-memo"), bar = try node("pinned-bar"), list = try node("pinned-scroll")

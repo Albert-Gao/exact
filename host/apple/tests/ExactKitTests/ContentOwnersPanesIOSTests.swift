@@ -262,7 +262,7 @@ extension ContentOwnersIOSTests {
     private typealias OwnerPane = (node: NodeView, scroll: UIScrollView, firstRow: NodeView)
 
     private func ownerPanes(in scene: UIWindowScene) throws -> (ExactSession, UIView, [OwnerPane]) {
-        let session = try fixture("owner-panes", scene.coordinateSpace.bounds.size, plan: "EXACT_OWNER_PANES_PLAN", ownerLayout: true)
+        let session = try fixture("owner-panes", scene.coordinateSpace.bounds.size, plan: "EXACT_OWNER_PANES_PLAN")
         let route = try XCTUnwrap(session.presenter.navigationHost.activeRoute?.view)
         let panes: [OwnerPane] = try ["first", "second"].map { name in
             let pane = try node(session, "pane-\(name)")

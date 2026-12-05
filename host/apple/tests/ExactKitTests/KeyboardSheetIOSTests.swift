@@ -36,9 +36,9 @@ final class KeyboardSheetIOSTests: XCTestCase {
         return try XCTUnwrap((state["resources"] as? [String: Any])?["viewport"] as? [String: Any])
     }
 
-    private func fixture(_ scene: UIWindowScene, ownerLayout: Bool = false) throws -> ExactSession {
+    private func fixture(_ scene: UIWindowScene) throws -> ExactSession {
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["EXACT_KEYBOARD_SHEET_PLAN"], "build.mjs --test --ios compiles keyboard-sheet.contract")
-        let session = ExactApp.shared.makeSession(label: "keyboard-sheet", ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: "keyboard-sheet")
         self.session = session
         let view = ExactView(session: session)
         let host = UIViewController()
@@ -69,7 +69,7 @@ final class KeyboardSheetIOSTests: XCTestCase {
         guard let scene = hostedWindowScene() else {
             throw missing("scene", "a sheet and the system keyboard need the hosted app's window scene")
         }
-        try toolbarSitsOnTheKeys(try fixture(scene, ownerLayout: true))
+        try toolbarSitsOnTheKeys(try fixture(scene))
     }
 
     private func toolbarSitsOnTheKeys(_ session: ExactSession) throws {

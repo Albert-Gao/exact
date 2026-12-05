@@ -53,19 +53,13 @@ package protocol RouteSurface: UIViewController {
     var stack: UIViewController? { get }
     /// The navigation this route belongs to.
     var hosting: (any NavigationHosting)? { get }
-    /// Fit the content viewport to the route's block (the part its bars leave). `editor` is the keyboard's editor
-    /// where the caller found it already, `nil` to find it.
-    func fitContentViewport(in block: CGRect?, editor: UIView??)
+    /// Fit the content viewport to the route's block (the part its bars leave).
+    func fitContentViewport(in block: CGRect?)
     #if os(iOS)
     /// Select for the route's top and bottom edges the scrollers it registers there (LLP 1123,
     /// the insets model's rule 4): its title collapses with the top one, and each edge's bar follows its own.
     func registerEdges(top: NodeView?, bottom: NodeView?)
     #endif
-}
-
-extension RouteSurface {
-    /// Fit the content viewport to the route's block, finding the keyboard's editor.
-    package func fitContentViewport(in block: CGRect?) { fitContentViewport(in: block, editor: nil) }
 }
 
 /// A plain tab: a controller holding one route, shown before or instead of a
@@ -157,7 +151,7 @@ package enum RouteGeometry {
     /// the platform's for what it scrolls, LLP 1115.000 D9.1). The offset
     /// and the content size are Exact's too but are not checked: they move
     /// with the user and with layout, so no last write predicts them.
-    package static func ownedChanges(_ s: UIScrollView, of node: NodeView, insetByUIKit: Bool) -> [String] {
+    package static func ownedChanges(_ s: UIScrollView, of node: NodeView) -> [String] {
         var out: [String] = []
         #if os(tvOS)
         let refreshing = false
@@ -425,7 +419,7 @@ package protocol NavigationHosting: AnyObject {
     func measureSearchResults() -> (root: NodeView, view: UIView, block: CGRect, shown: Bool)?
     /// A paired search's results as last fitted, not fitted again: the root and the view that holds it. Nil with none.
     var searchResultsMount: (root: NodeView, mount: UIView)? { get }
-    /// A paired search's results as a D2 owner under the owner layout, while UIKit shows them (LLP 1123, "Paired
+    /// A paired search's results as a D2 owner, while UIKit shows them (LLP 1123, "Paired
     /// search"): their root, their controller, the view their block lies in, its ordinary bottom band and the eligible
     /// search field there. Nil otherwise.
     func sampleSearchResults() -> (root: NodeView, controller: UIViewController, view: UIView, bottom: CGFloat, field: CGRect?)?
@@ -518,9 +512,6 @@ package protocol NavigationHosting: AnyObject {
     /// lays those bars out itself, in its animation, and a layout forced meanwhile can find a bar showing an item
     /// another bar holds, which UIKit asserts against (`SplitController.laysOutItself`).
     var columnsLayoutHeld: Bool { get }
-    func insetByUIKit(_ node: NodeView) -> Bool
-    /// Whether the kernel pads `route`'s top by its cover: a route whose title's scroller goes under the bar does not.
-    func padsTop(_ route: any RouteSurface) -> Bool
     /// Whether `OwnersIOS` holds `route`'s last sampled update across an active transition or pending safe-area layout
     /// (LLP 1123, `NavigationCoversIOS` replacement): departing routes, dismissing modals, and routes whose safe area
     /// or transitioning bar has not settled yet keep their settled update, while pop destinations sample fresh.
@@ -530,8 +521,6 @@ package protocol NavigationHosting: AnyObject {
     func filterOwnerUpdate(_ update: inout OwnerUpdateIOS, for route: any RouteSurface, view: UIView, commit: Bool)
     /// Keeps `node.scrollOrigin` current when D14's writer writes the top inset of a route's top-edge scroller.
     func syncScrollOrigin(for node: NodeView)
-    /// The block a paired search leaves for this route under the keyboard policy.
-    func searchContentBlock(in view: UIView) -> CGRect?
     /// Ends the editing of the search in use, through its search, which holds the end back while UIKit moves the bar
     /// into search (`HeaderSearch.resign`); whether there was one.
     func resignSearch() -> Bool
@@ -711,7 +700,7 @@ package protocol ModalHosting: AnyObject {
     func unmounted()
     #if os(iOS)
     func statusBarChanged()
-    /// Fitted-sheet publication decision for route `routeID` under the owner layout (LLP 1123 D7).
+    /// Fitted-sheet publication decision for route `routeID` (LLP 1123 D7).
     func fittedPublication(for routeID: UInt32, view: UIView, block: CGRect) -> FittedPublication?
     /// Restore any consumed fitted publication flags when `exact_host_covers` is refused.
     func rollbackFittedPublications()
@@ -900,18 +889,9 @@ package final class NoNavigation: NavigationHosting {
     /// The document stays in the scrolling viewport: no native container takes the whole view.
     package func fitOwner() { presenter.hostDocument(fixed: false) }
     package var columnsLayoutHeld: Bool { false }
-    /// An arrangement's scroller is inset by UIKit, as with navigation.
-    package func insetByUIKit(_ node: NodeView) -> Bool {
-        #if os(iOS)
-        if #available(iOS 27.1, *) { return presenter.arrangements.insets(node) }
-        #endif
-        return false
-    }
-    package func padsTop(_ route: any RouteSurface) -> Bool { false }
     package func holdsOwnerSample(for route: any RouteSurface) -> Bool { false }
     package func filterOwnerUpdate(_ update: inout OwnerUpdateIOS, for route: any RouteSurface, view: UIView, commit: Bool) {}
     package func syncScrollOrigin(for node: NodeView) {}
-    package func searchContentBlock(in view: UIView) -> CGRect? { nil }
     package func resignSearch() -> Bool { false }
     package func barSearchOpen(around view: UIView) -> Bool { false }
 

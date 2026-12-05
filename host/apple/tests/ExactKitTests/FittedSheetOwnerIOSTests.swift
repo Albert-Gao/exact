@@ -46,7 +46,7 @@ final class FittedSheetOwnerIOSTests: XCTestCase {
     private func fixture(_ label: String, in scene: UIWindowScene, planKey: String = "EXACT_FITTED_SHEET_OWNER_PLAN") throws -> ExactSession {
         let env = ProcessInfo.processInfo.environment
         let plan = try Data(contentsOf: URL(fileURLWithPath: try XCTUnwrap(env[planKey], "build.mjs --test --ios compiles \(planKey)")))
-        let session = ExactApp.shared.makeSession(label: label, ownerLayout: true)
+        let session = ExactApp.shared.makeSession(label: label)
         sessions.append(session)
         let view = ExactView(session: session)
         let host = UIViewController()

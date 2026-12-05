@@ -577,7 +577,7 @@ final class PresenterResetTests: XCTestCase {
             "swipeActions", "rowCells", "accent", "dragOut", "dragIn", "keyboardToolbars",
             "groupedLists", "deferredPresses", "modals", "owners", "arrangementHost", "interactiveWidget",
             "keyboardTop", "keyboardEndFrame", "aspectFitWord", "hasFold", "hingeReported",
-            "keyboardInset", "keyboardViewportInset", "pinnedRoom", "keyboardPrompt",
+            "keyboardInset", "pinnedRoom", "keyboardPrompt",
             "defaultPrevented", "preventedTouches", "authoredFocus", "propagationStopped",
             "deliveringFocus", "elementScrolls", "fragmentSeen", "textSurfaceBuilds",
             "scrollSignpostIntervals", "textIndex", "scrollPump", "pressHeld", "onCanvasColor",

@@ -21,9 +21,8 @@ package protocol BandConsumer: AnyObject {
 /// container region, it adds the occupied depth less *P* whatever its sign, so a negative inset
 /// inside the root reaches the scroller, a scroller under another takes none of the band that one
 /// took, and an ignored region cancels *P*. On an edge a native scroll view's own layout consumes
-/// (`BandConsumer`), it adds the occupied depth less what that layout clears, less *P*. Under the
-/// owner layout each of Exact's scrollers is written through it from the kernel's terms
-/// (`NodeView.writeTerms`); native lists and lent views join at activation (stage 5).
+/// (`BandConsumer`), it adds the occupied depth less what that layout clears, less *P*. Each of
+/// Exact's scrollers is written through it from the kernel's terms (`NodeView.writeTerms`).
 package struct ScrollInsetsIOS: Equatable {
     package var content: UIEdgeInsets
     package var verticalIndicator: UIEdgeInsets
@@ -60,8 +59,8 @@ package struct ScrollInsetsIOS: Equatable {
             let top = scroll.contentOffset.y + before.top, left = scroll.contentOffset.x + before.left
             // A list that keeps its end and is there keeps it; the rest keep CSS `scrollTop` and `scrollLeft`
             let atEnd = (scroll as? ScrollView).flatMap { !free && $0.restsAtEnd ? $0 : nil }
-            // The first write claims the scroll view and keeps what it held, which `release` gives back: its insets with
-            // its own safe area's indicator term taken out by the claim (`SafeIndicatorTerm`), and both policies
+            // The first write claims the scroll view and keeps what it held, which `release` gives back: its insets and
+            // both policies
             if let own = scroll as? any SafeIndicators, !own.writtenWhole {
                 own.writtenWhole = true
                 own.baseline = Baseline(of: scroll)
@@ -150,7 +149,6 @@ package struct ScrollInsetsIOS: Equatable {
             scroll.horizontalScrollIndicatorInsets = base.horizontalIndicator
             scroll.contentInsetAdjustmentBehavior = base.adjustment
             scroll.automaticallyAdjustsScrollIndicatorInsets = base.indicatorsAdjust
-            // Unclaimed, the scroll view's own safe area term goes back on its indicators (`SafeIndicatorTerm`)
             own.writtenWhole = false
             let now = scroll.adjustedContentInset
             let target = PixelGrid.offset(CGPoint(x: left - now.left, y: top - now.top), in: scroll, clamped: !scroll.scrollsItself)
@@ -365,16 +363,16 @@ extension UIScrollView {
     /// Whether D14's writer holds the scroll view: from its first write (`SafeIndicators.writtenWhole`) the writer alone
     /// writes its content and indicator insets and both adjustment policies, and the host's other writers leave it
     /// (LLP 1123, the insets model's writer). A development build reports any other write to them (`ScrollView`).
-    /// Under the owner layout the writer holds a box's scroll view, or a grouped list's collection, from its creation
-    /// and after it lets it go, so that no other writer changes what the writer's claim finds or gives back; the
-    /// document's viewport only from its first write.
+    /// The writer holds a box's scroll view, or a grouped list's collection, from its creation and after it lets it
+    /// go, so that no other writer changes what the writer's claim finds or gives back; the document's viewport only
+    /// from its first write.
     package var writerHolds: Bool {
         guard let own = self as? any SafeIndicators else { return false }
-        return own.writtenWhole || ownerLayoutScroller
+        return own.writtenWhole || boxScroller
     }
 
     /// Whether it is a box's scroll view or a grouped list's collection in a live session.
-    private var ownerLayoutScroller: Bool {
+    private var boxScroller: Bool {
         let node = self is Viewport ? nil : (self as? ScrollView)?.scrollingNode ?? (self as? any GroupedScroller)?.scrollingNode
         return node?.presenter?.session != nil
     }

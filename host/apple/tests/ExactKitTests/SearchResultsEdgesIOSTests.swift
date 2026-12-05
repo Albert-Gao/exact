@@ -10,20 +10,11 @@ import XCTest
 /// its insets keep its first and last rows clear of the bars and the keys. As the keys go down, or the results' area
 /// changes size as in a fold, it stays drawn to those edges, and only its insets follow.
 extension SearchLevelsIOSTests {
+    /// The results are a D2 owner with their ordinary band, whose content root clears the bars and whose list reaches
+    /// back under them, D14's writer insetting it for the keys and the field (LLP 1123, "Paired search").
     func testTheResultsListRunsUnderTheBarsAndOnlyItsInsetsFollowTheKeysAndTheArea() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "UIKit presents search and its keyboard in a window scene") }
-        try resultsRunUnderTheBars(ownerLayout: false)
-    }
-
-    /// Under the owner layout the results are a D2 owner with their ordinary band, whose content root clears the bars and
-    /// whose list reaches back under them, D14's writer insetting it for the keys and the field (LLP 1123, "Paired search").
-    func testUnderTheOwnerLayoutTheResultsListRunsUnderTheBarsAndOnlyItsInsetsFollowTheKeys() throws {
-        guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "UIKit presents search and its keyboard in a window scene") }
-        try resultsRunUnderTheBars(ownerLayout: true)
-    }
-
-    private func resultsRunUnderTheBars(ownerLayout: Bool) throws {
-        let fixture = try boot(fullScreen: true, ownerLayout: ownerLayout)
+        let fixture = try boot(fullScreen: true)
         let window = try XCTUnwrap(window)
         let shown = expectation(forNotification: UIResponder.keyboardDidShowNotification, object: nil)
         try fixture.openQuery("Fuji")
@@ -133,7 +124,7 @@ extension SearchLevelsIOSTests {
     /// the route's foot, and the list's inset, not its frame, clears the keys and the field.
     func testUnderTheOwnerLayoutTheFallbackListRunsToItsFootAndItsInsetClearsTheKeys() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "UIKit presents search and its keyboard in a window scene") }
-        let fixture = try boot(regular: true, detailSearch: true, ownerLayout: true)
+        let fixture = try boot(regular: true, detailSearch: true)
         try fixture.navigate("/visual")
         let window = try XCTUnwrap(window)
         let route = fixture.list, list = try XCTUnwrap(try fixture.node("books").scrollView)
@@ -371,23 +362,12 @@ extension SearchLevelsIOSTests {
         guard ProcessInfo.processInfo.environment["EXACT_TOUCH_PORT"] != nil else {
             throw missing("touch", "build.mjs --test --ios starts the XCTest touch runner")
         }
-        try closingCompactSearchKeepsRowWidth(ownerLayout: false, queries: ["", "Fuji"])
-    }
-
-    func testUnderTheOwnerLayoutClosingCompactSearchKeepsTheRoutesRowsAtTheirWidth() throws {
-        guard UIApplication.shared.connectedScenes.first is UIWindowScene else {
-            throw missing("scene", "UIKit presents search and its keyboard in a window scene")
-        }
-        guard #available(iOS 26.0, *) else { throw XCTSkip("integrated search is available from iOS 26") }
-        guard ProcessInfo.processInfo.environment["EXACT_TOUCH_PORT"] != nil else {
-            throw missing("touch", "build.mjs --test --ios starts the XCTest touch runner")
-        }
-        try closingCompactSearchKeepsRowWidth(ownerLayout: true, queries: [""])
+        try closingCompactSearchKeepsRowWidth(queries: ["", "Fuji"])
     }
 
     @available(iOS 26.0, *)
-    private func closingCompactSearchKeepsRowWidth(ownerLayout: Bool, queries: [String]) throws {
-        let fixture = try boot(fullScreen: true, ownerLayout: ownerLayout)
+    private func closingCompactSearchKeepsRowWidth(queries: [String]) throws {
+        let fixture = try boot(fullScreen: true)
         let sceneWindow = try XCTUnwrap(window)
         let scene = try XCTUnwrap(sceneWindow.windowScene)
         try fixture.navigate("/cover-search")
@@ -457,7 +437,7 @@ extension SearchLevelsIOSTests {
             sampler.stop()
 
             XCTAssertGreaterThan(samples, 0, "rows were sampled during search close (query='\(query)')")
-            XCTAssertEqual(deviations, [], "rows changed width while closing search (ownerLayout=\(ownerLayout), query='\(query)'): " + deviations.prefix(10).joined(separator: "; "))
+            XCTAssertEqual(deviations, [], "rows changed width while closing search (query='\(query)'): " + deviations.prefix(10).joined(separator: "; "))
         }
     }
 }

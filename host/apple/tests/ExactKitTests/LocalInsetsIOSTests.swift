@@ -37,8 +37,8 @@ final class LocalInsetsIOSTests: XCTestCase {
     }
 
     /// The fixture in a window of the test host's scene, the screen's size.
-    private func fixture(_ scene: UIWindowScene, _ key: String = "BAR_INSETS", ownerLayout: Bool = false) throws -> (ExactSession, ExactView) {
-        let session = ExactApp.shared.makeSession(label: "bar-insets", ownerLayout: ownerLayout)
+    private func fixture(_ scene: UIWindowScene, _ key: String = "BAR_INSETS") throws -> (ExactSession, ExactView) {
+        let session = ExactApp.shared.makeSession(label: "bar-insets")
         sessions.append(session)
         let view = ExactView(session: session)
         let host = UIViewController()
@@ -121,7 +121,7 @@ final class LocalInsetsIOSTests: XCTestCase {
     /// moved it, and the route does not settle.
     func testUnderTheOwnerLayoutARoutePlacedByItsOwnSideInsetIsSetInByTheBandOnce() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "the bars and the safe area are a scene window's") }
-        let (session, view) = try fixture(scene, "ROUTE_OWN_INSET", ownerLayout: true)
+        let (session, view) = try fixture(scene, "ROUTE_OWN_INSET")
         let navigation = session.presenter.navigationHost, agent = Agent(session: session)
         waitFor("the route shows") { self.node(session, "card") != nil }
         let route = try XCTUnwrap(node(session, "route")), card = try XCTUnwrap(node(session, "card"))
@@ -144,32 +144,20 @@ final class LocalInsetsIOSTests: XCTestCase {
 
     func testABoxOverTheRoutesCoversTheScreenAndPadsItsRows() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "the overlay needs a screen-sized window") }
-        _ = try rootOverlay(in: scene, ownerLayout: false)
-    }
-
-    func testABoxOverTheRoutesCoversTheScreenAndPadsItsRowsUnderTheOwnerLayout() throws {
-        guard let scene = hostedWindowScene() else { throw missing("scene", "the overlay needs a screen-sized window") }
-        _ = try rootOverlay(in: scene, ownerLayout: true)
+        _ = try rootOverlay(in: scene)
     }
 
     func testATouchPressesTheFirstRowOfABoxOverTheRoutes() throws {
         guard ProcessInfo.processInfo.environment["EXACT_TOUCH_PORT"] != nil else {
             throw missing("touch", "iOS keeps a touch on the status bar from the app, which the window's hit test does not show")
         }
-        try touchFirstRow(ownerLayout: false)
+        try touchFirstRow()
     }
 
-    func testATouchPressesTheFirstRowOfABoxOverTheRoutesUnderTheOwnerLayout() throws {
-        guard ProcessInfo.processInfo.environment["EXACT_TOUCH_PORT"] != nil else {
-            throw missing("touch", "iOS keeps a touch on the status bar from the app, which the window's hit test does not show")
-        }
-        try touchFirstRow(ownerLayout: true)
-    }
-
-    private func touchFirstRow(ownerLayout: Bool) throws {
+    private func touchFirstRow() throws {
         let touch = try TouchRunner(self)
         defer { touch.connection.cancel() }
-        let (session, first) = try rootOverlay(in: try XCTUnwrap(hostedWindowScene()), ownerLayout: ownerLayout)
+        let (session, first) = try rootOverlay(in: try XCTUnwrap(hostedWindowScene()))
         let window = try XCTUnwrap(window), taps = try XCTUnwrap(node(session, "taps"))
         waitFor("the window is in front") { Agent.frontRefusal(window) == nil }
         CATransaction.flush()
@@ -182,8 +170,8 @@ final class LocalInsetsIOSTests: XCTestCase {
     }
 
     /// The fixture at rest, its boxes over the routes checked; the padded box's first row.
-    private func rootOverlay(in scene: UIWindowScene, ownerLayout: Bool) throws -> (ExactSession, NodeView) {
-        let (session, view) = try fixture(scene, "ROOT_OVERLAY", ownerLayout: ownerLayout)
+    private func rootOverlay(in scene: UIWindowScene) throws -> (ExactSession, NodeView) {
+        let (session, view) = try fixture(scene, "ROOT_OVERLAY")
         let window = try XCTUnwrap(window)
         guard window.safeAreaInsets.top > 0 else {
             throw XCTSkip("no status bar above the box to clear: the iPhone Duo's is in a side column")

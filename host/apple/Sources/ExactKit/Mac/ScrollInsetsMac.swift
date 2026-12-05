@@ -231,16 +231,16 @@ package struct ScrollInsetsMac: Equatable {
 
 extension NSScrollView {
     /// Whether D14's writer holds the scroll view: from its first write (`ScrollInsetsMac.claim`) the writer alone
-    /// writes its adjustment and insets, and the host's other writers leave it (LLP 1123 D14). Under the owner layout
-    /// the writer holds a box's scroll view (`ChainingScrollView`) from its creation and after it lets it go, so that
-    /// no other writer changes what the writer's claim finds or gives back; the document's viewport (`PageScrollView`)
-    /// only from its first write.
+    /// writes its adjustment and insets, and the host's other writers leave it (LLP 1123 D14). The writer holds a
+    /// box's scroll view (`ChainingScrollView`) from its creation and after it lets it go, so that no other writer
+    /// changes what the writer's claim finds or gives back; the document's viewport (`PageScrollView`) only from its
+    /// first write.
     package var writerHolds: Bool {
-        ScrollInsetsMac.claim(of: self) != nil || ownerLayoutScroller
+        ScrollInsetsMac.claim(of: self) != nil || boxScroller
     }
 
     /// Whether it is a box's scroll view in a live session.
-    private var ownerLayoutScroller: Bool {
+    private var boxScroller: Bool {
         (self as? ChainingScrollView)?.pointerOwner?.presenter?.session != nil
     }
 }

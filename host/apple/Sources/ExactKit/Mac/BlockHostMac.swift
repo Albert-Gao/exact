@@ -94,8 +94,7 @@ package final class BlockHost {
     var onUsed: ((UInt32, CGSize) -> Void)?
     /// Each owner's update (LLP 1123 D2), sampled with its block and at each pass of its container's layout while
     /// `samplesOwners`: the update last taken, and those taken since `takeUpdates`. A released or destroyed owner's goes.
-    /// A session made with the owner layout samples them and sends them with the blocks (`reports`); a test can set it
-    /// either way.
+    /// A session samples them and sends them with the blocks (`reports`); a test can turn it off.
     package var samplesOwners: Bool {
         get { sampling ?? true }
         set { sampling = newValue }
@@ -361,9 +360,8 @@ package final class BlockHost {
         }
     }
 
-    /// Under the owner layout, the owners' updates taken since the last telling and the session's update where it
-    /// changed, framed to go with the blocks in one call, which the kernel lays out once (LLP 1123 D2). Without the owner
-    /// layout no update is sent: an owner's cover still pads its root, so its band would be cleared twice.
+    /// The owners' updates taken since the last telling and the session's update where it changed, framed to go with the
+    /// blocks in one call, which the kernel lays out once (LLP 1123 D2).
     private func reports(_ session: ExactSession) -> Data {
         guard samplesOwners, let presenter else { return Data() }
         let updates = takeUpdates().sorted { $0.key < $1.key }.map { ($0.key, $0.value.encode()) }

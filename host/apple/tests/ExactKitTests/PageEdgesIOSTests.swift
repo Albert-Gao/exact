@@ -33,9 +33,9 @@ final class PageEdgesIOSTests: XCTestCase {
 
     /// `scripts/fixtures/page-edges.contract` in a window of the test host's
     /// scene, the screen's size, so its safe area is the device's.
-    private func fixture(_ key: String = "PAGE_EDGES", ownerLayout: Bool = false) throws -> (ExactSession, ExactView) {
+    private func fixture(_ key: String = "PAGE_EDGES") throws -> (ExactSession, ExactView) {
         let plan = try fixturePlan(key)
-        let session = ExactApp.shared.makeSession(label: "page-edges", ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: "page-edges")
         sessions.append(session)
         let view = ExactView(session: session)
         let host = UIViewController()
@@ -238,7 +238,7 @@ final class PageEdgesIOSTests: XCTestCase {
     /// canvas.
     func testUnderTheOwnerLayoutAPagesEdgeListReachesThroughTheSessionsMargins() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the status bar and the safe area are a scene window's") }
-        let (session, view) = try fixture(ownerLayout: true)
+        let (session, view) = try fixture()
         let p = session.presenter, margins = p.pageMargins
         guard margins != .zero else { throw XCTSkip("this screen's safe area leaves the page no margins: \(view.safeAreaInsets)") }
         let list = try node(session, "list"), window = try XCTUnwrap(view.window)
@@ -271,7 +271,7 @@ final class PageEdgesIOSTests: XCTestCase {
     /// both once the route names it as its content scroller (LLP 1123, the insets model's rule 4).
     func testUnderTheOwnerLayoutARoutesEdgesFollowTheScrollersItRegisters() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "a route's bars are a scene window's") }
-        let (session, _) = try fixture("OWNER_EDGE_SCROLLERS", ownerLayout: true)
+        let (session, _) = try fixture("OWNER_EDGE_SCROLLERS")
         let p = session.presenter, routeNode = try node(session, "route")
         let route = try XCTUnwrap(p.navigationHost.controllers[routeNode.id])
         let short = try XCTUnwrap(try node(session, "short").scrollView), long = try XCTUnwrap(try node(session, "list").scrollView)
@@ -294,7 +294,7 @@ final class PageEdgesIOSTests: XCTestCase {
     func testUnderTheOwnerLayoutAControlBarUnderALargeTitleIsLaidOutBelowTheBarAndRidesNothing() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the title belongs to a scene window") }
         guard #available(iOS 26.0, *) else { throw XCTSkip("control bars require iOS 26") }
-        let (session, _) = try fixture("CONTROL_BARS", ownerLayout: true)
+        let (session, _) = try fixture("CONTROL_BARS")
         let p = session.presenter
         p.press(try node(session, "pick-large").id)
         let filter = try node(session, "filter"), list = try node(session, "list")
@@ -330,7 +330,7 @@ final class PageEdgesIOSTests: XCTestCase {
     /// (LLP 1123 D13, "The session's margins").
     func testUnderTheOwnerLayoutAScrolledPageKeepsItsListsMarginsAndAFixedBarReachesItsOwn() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the status bar and the safe area are a scene window's") }
-        let (session, view) = try fixture("PAGE_EDGES_TALL", ownerLayout: true)
+        let (session, view) = try fixture("PAGE_EDGES_TALL")
         let p = session.presenter, m = p.pageMargins
         guard m != .zero else { throw XCTSkip("this screen's safe area leaves the page no margins: \(view.safeAreaInsets)") }
         let list = try node(session, "list"), window = try XCTUnwrap(view.window)

@@ -258,7 +258,7 @@ final class PadBarIOSTests: XCTestCase {
         }
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["EXACT_PAD_BAR_PLAN"], "build.mjs --test --ios compiles the pad-bar fixture")
         ExactGroupedLists.install()
-        let session = ExactApp.shared.makeSession(label: "pad-bar-owner", ownerLayout: true)
+        let session = ExactApp.shared.makeSession(label: "pad-bar-owner")
         self.session = session
         let view = ExactView(session: session), host = UIViewController()
         let window = UIWindow(windowScene: scene)

@@ -90,8 +90,8 @@ extension NodeView {
 extension Presenter {
     /// Gives the box `id` its reach (LLP 1123 D13), each edge's distance past its laid-out border box: a
     /// scroller's grows its scroll view, another's its own view, a flat box first taking a view to be
-    /// drawn past its box. Under the owner layout the runtime's `reach` and `holderReach` ops supply it, and a
-    /// scroller's comes with its terms (`OwnerBlocks.applyReach`); tests set it directly.
+    /// drawn past its box. The runtime's `reach` and `holderReach` ops supply it, and a scroller's comes with its
+    /// terms (`OwnerBlocks.applyReach`).
     package func setReach(_ id: UInt32, _ reach: UIEdgeInsets) {
         if flats.isFlat(id), reach != .zero {
             flats.promote(id)

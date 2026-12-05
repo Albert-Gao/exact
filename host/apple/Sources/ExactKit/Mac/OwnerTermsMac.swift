@@ -1,4 +1,4 @@
-// Under the owner layout, the kernel's reach and scroll terms on AppKit (LLP 1123 D13, D14): a box's reach as the batch
+// The kernel's reach and scroll terms on AppKit (LLP 1123 D13, D14): a box's reach as the batch
 // gives it, and each scroller's terms, written through D14's writer (`ScrollInsetsMac`) once the batch's frames stand.
 #if os(macOS)
 import AppKit

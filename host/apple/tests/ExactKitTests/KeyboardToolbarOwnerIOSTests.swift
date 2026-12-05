@@ -21,7 +21,7 @@ final class KeyboardToolbarOwnerIOSTests: XCTestCase {
     func testUnderTheOwnerLayoutATranscriptOnAKeyboardToolbarTakesItsLift() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "the system keyboard needs the hosted app's window scene") }
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["EXACT_KEYBOARD_TOOLBAR_PLAN"], "build.mjs --test --ios compiles the fixture")
-        let session = ExactApp.shared.makeSession(label: "keyboard-toolbar-owner", ownerLayout: true)
+        let session = ExactApp.shared.makeSession(label: "keyboard-toolbar-owner")
         self.session = session
         let view = ExactView(session: session), host = UIViewController()
         let window = UIWindow(windowScene: scene)

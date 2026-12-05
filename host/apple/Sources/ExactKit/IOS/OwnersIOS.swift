@@ -683,7 +683,7 @@ package final class OwnerBlocks {
             guard let route = controller as? any RouteSurface, let view = route.bootSurface ?? route.viewIfLoaded,
                   presenter.views[route.node.id] === route.node else { return nil }
             let block = self.block(in: view, editor: editor)
-            route.fitContentViewport(in: block, editor: editor)
+            route.fitContentViewport(in: block)
             return (route, view, block, view.window != nil && !block.isEmpty, presented)
         }
     }
@@ -1048,8 +1048,7 @@ package final class OwnerBlocks {
     }
 
     /// The stacks that show their detail in place, and how that changed since it was last told, a stack no split holds
-    /// any more told off. Told under the owner layout alone, which alone holds such a route for its block (LLP 1123, "A
-    /// route in place of another").
+    /// any more told off (LLP 1123, "A route in place of another").
     private func stacksInPlace() -> (changes: [(UInt32, Bool)], now: Set<UInt32>) {
         #if os(iOS) || os(tvOS)
         guard samplesOwners else { return ([], []) }

@@ -36,7 +36,7 @@ final class NavigationBootIOSTests: XCTestCase {
         super.tearDown()
     }
 
-    private func fixture(_ key: String, mounted: Bool = true, rotatable: Bool = false, ownsWindow: Bool = true, ownerLayout: Bool = false,
+    private func fixture(_ key: String, mounted: Bool = true, rotatable: Bool = false, ownsWindow: Bool = true,
                          batchEdit: ((inout Batch) -> Void)? = nil, beforeBoot: (ExactView) -> Void = { _ in }) throws -> ExactSession {
         let scene = try XCTUnwrap(hostedWindowScene())
         waitFor("the test scene is active") { scene.activationState == .foregroundActive }
@@ -44,7 +44,7 @@ final class NavigationBootIOSTests: XCTestCase {
         if #available(iOS 26.0, *), scene.effectiveGeometry.interfaceOrientation != .portrait {
             throw XCTSkip("a launch holder is a portrait scene's; an open iPhone Duo's scene is landscape")
         }
-        let session = ExactApp.shared.makeSession(label: "boot-owner-\(UUID().uuidString)", ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: "boot-owner-\(UUID().uuidString)")
         self.session = session
         session.hatchesOwnWindow = ownsWindow
         let view = ExactView(session: session), host = BootWindowController()
@@ -103,7 +103,7 @@ final class NavigationBootIOSTests: XCTestCase {
     /// D3): the launch holder keeps a route whose block fills the root, as it keeps one whose frame does.
     func testUnderTheOwnerLayoutTheLaunchHolderKeepsARouteWhoseBlockFillsTheRoot() throws {
         guard hostedWindowScene() != nil else { throw missing("scene", "the boot owner needs a visible scene") }
-        let session = try fixture("BARLESS_ROUTE", ownerLayout: true), presenter = session.presenter
+        let session = try fixture("BARLESS_ROUTE"), presenter = session.presenter
         let holder = try XCTUnwrap(presenter.navigationHost.bootOwner, "the launch holder holds the route")
         let route = try XCTUnwrap(holder.route?.node), band = session.view?.safeAreaInsets ?? .zero
         try XCTSkipIf(band == .zero, "no band to clear on this device")

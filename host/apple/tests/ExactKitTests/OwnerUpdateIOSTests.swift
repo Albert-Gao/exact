@@ -93,34 +93,22 @@ final class OwnerUpdateIOSTests: XCTestCase {
         }
     }
 
-    /// A session made with stage 5's owner layout lays out under it (LLP 1123, "stage 5, the switch"): an edge cover
-    /// on its route's root, an owner by its block, pads nothing, where in a session made without it the cover moves
-    /// the root's children down, as on main.
-    func testASessionMadeWithTheOwnerLayoutLaysOutUnderIt() throws {
-        var moved: [[UInt32]] = []
-        for on in [false, true] {
-            let session = try fixture(ownerLayout: on)
-            XCTAssertEqual(session.ownerLayout, on)
-            let (route, _) = try firstRoute(session)
-            let children = Set(route.node.subviews.compactMap { ($0 as? NodeView)?.id })
-            let batch = session.runtime.covers([(route.node.id, .edges(.init(top: 50, right: 0, bottom: 0, left: 0)))])
-            XCTAssertNil(batch.error)
-            moved.append(batch.ops.filter { $0.op == .frame && children.contains($0.id) }.map(\.id))
-            session.destroy()
-            sessions.removeAll { $0 === session }
-            window?.isHidden = true
-        }
-        XCTAssertFalse(moved[0].isEmpty, "the cover moves the root's children")
-        XCTAssertEqual(moved[1], [], "the owner's root takes no padding from its cover")
+    /// An edge cover on a route's root, an owner by its block, pads nothing (LLP 1123 D3).
+    func testAnOwnersRootTakesNoPaddingFromACover() throws {
+        let session = try fixture()
+        let (route, _) = try firstRoute(session)
+        let children = Set(route.node.subviews.compactMap { ($0 as? NodeView)?.id })
+        let batch = session.runtime.covers([(route.node.id, .edges(.init(top: 50, right: 0, bottom: 0, left: 0)))])
+        XCTAssertNil(batch.error)
+        XCTAssertEqual(batch.ops.filter { $0.op == .frame && children.contains($0.id) }.map(\.id), [], "the owner's root takes no padding from its cover")
     }
 
-    /// Under the owner layout each route's update goes with its block (LLP 1123 D2), so its content root clears the band
-    /// the update carries and its first box lies below the bars, where UIKit's safe area ends; with no update sent the
+    /// Each route's update goes with its block (LLP 1123 D2), so its content root clears the band the update carries and its first box lies below the bars, where UIKit's safe area ends; with no update sent the
     /// band is unavailable and the content root clears none of it.
-    func testUnderTheOwnerLayoutARoutesUpdateGoesWithItsBlock() throws {
+    func testARoutesUpdateGoesWithItsBlock() throws {
         var tops: [CGFloat] = []
         for sends in [true, false] {
-            let session = try fixture(ownerLayout: true, sends: sends)
+            let session = try fixture(sends: sends)
             let (route, view) = try firstRoute(session)
             let safe = view.safeAreaInsets.top
             XCTAssertGreaterThan(safe, 0, "the route lies under bars")
@@ -146,22 +134,15 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertLessThan(tops[1], tops[0], "with no update sent, the content root clears none of the band")
     }
 
-    /// Under the owner layout no cover pads a route or insets its scrollers, which its content root and D14's writer do
-    /// (LLP 1123, the amendment of 2026-11-29, "the insets model"); without it, a route under bars is covered.
-    func testUnderTheOwnerLayoutNoCoverPadsARoute() throws {
-        var covered: [Bool] = []
-        for on in [false, true] {
-            let session = try fixture(ownerLayout: on)
-            let (route, _) = try firstRoute(session)
-            let host = session.presenter.navigationHost
-            let ids = [route.node.id] + route.node.subviews.compactMap { ($0 as? NodeView)?.scrollView != nil ? ($0 as? NodeView)?.id : nil }
-            if on { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) } else { until("the route under bars is covered") { host.covers[route.node.id] != nil } }
-            covered.append(ids.contains { host.covers[$0] != nil })
-            session.destroy()
-            sessions.removeAll { $0 === session }
-            window?.isHidden = true
-        }
-        XCTAssertEqual(covered, [true, false], "a cover without the owner layout, none under it")
+    /// No cover pads a route under bars or insets its scrollers, which its content root and D14's writer do (LLP 1123,
+    /// the amendment of 2026-11-29, "the insets model").
+    func testNoCoverPadsARoute() throws {
+        let session = try fixture()
+        let (route, _) = try firstRoute(session)
+        let host = session.presenter.navigationHost
+        let ids = [route.node.id] + route.node.subviews.compactMap { ($0 as? NodeView)?.scrollView != nil ? ($0 as? NodeView)?.id : nil }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertFalse(ids.contains { host.covers[$0] != nil }, "no cover pads the route or insets its scrollers")
     }
 
     /// Under the owner layout a route's top scroller reaches under its bar, and D14's writer puts its content back below
@@ -169,7 +150,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
     /// it lies under (LLP 1123 D13, D14).
     func testUnderTheOwnerLayoutARoutesTopScrollerReachesUnderItsBarAndIsWritten() throws {
         ScrollInsetsIOS.foreignWrites = []
-        let session = try fixture(ownerLayout: true)
+        let session = try fixture()
         let (_, view) = try firstRoute(session)
         let written = { () -> UIScrollView? in
             session.presenter.views.values.compactMap { v -> UIScrollView? in
@@ -198,7 +179,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
     /// it holds; and the writer lets the scroll view go as the kernel withdraws its terms, giving back what its first
     /// write found with CSS `scrollTop` kept, until the next terms claim it again (LLP 1123 D14).
     func testUnderTheOwnerLayoutAScrollersRowsWriteItAgainAndAWithdrawalGivesItBack() throws {
-        let session = try fixture(ownerLayout: true)
+        let session = try fixture()
         let (_, view) = try firstRoute(session)
         let p = session.presenter
         let written = {
@@ -238,7 +219,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
     /// write collapses the large title the route's bar follows it with and the band it reaches under shrinks (LLP 1123
     /// D14).
     func testUnderTheOwnerLayoutAnAuthoredScrollTopIsMeasuredFromTheScrollersStart() throws {
-        let session = try fixture(ownerLayout: true)
+        let session = try fixture()
         let (_, view) = try firstRoute(session)
         let p = session.presenter
         let written = {
@@ -260,7 +241,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
     /// inline bar while the title is large (LLP 1123 D14, the title's part; `ScrollInsetsIOSTests` checks the inline
     /// bar's height against UIKit's).
     func testUnderTheOwnerLayoutALargeTitlesScrollerTakesItsInlineBarForItsTopIndicator() throws {
-        let session = try fixture(ownerLayout: true)
+        let session = try fixture()
         let (route, view) = try firstRoute(session)
         let node = try XCTUnwrap(route.collapseScroll, "the route collapses its title with a scroller")
         let sv = try XCTUnwrap(node.scrollView as? ScrollView)
@@ -277,7 +258,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
     /// telling (LLP 1123 D2): here a view change the runtime refuses for its empty size, which carries every block, the
     /// owners' updates and the session's, as the first telling to a new runtime does.
     func testWhatARefusedCallCarriedIsToldAgain() throws {
-        let session = try fixture(ownerLayout: true)
+        let session = try fixture()
         let owners = session.presenter.owners
         owners.reset {}
         let records = owners.takeChanges(), told = owners.told.keys.sorted()
@@ -767,12 +748,11 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertEqual(keyboard.frame.height, expected.height, accuracy: 0.5)
     }
 
-    /// LLP 1123 stage 5: under the owner layout, `Presenter.viewport` and `RouteController.contentViewport`
-    /// take their visual-viewport keyboard insets through D14's writer without writing legacy search-key
-    /// safe-area contributions; under legacy layout, both viewports stay unclaimed.
-    func testUnderTheOwnerLayoutImplicitViewportsUseD14WriterAndSkipSearchKeyContributions() throws {
+    /// `Presenter.viewport` and `RouteController.contentViewport` take their visual-viewport keyboard insets through
+    /// D14's writer, and the route writes no search-key safe-area contribution (LLP 1123 D7, D14).
+    func testImplicitViewportsUseD14WriterAndSkipSearchKeyContributions() throws {
         guard hostedWindowScene() != nil else { throw missing("scene", "implicit viewports lay out in a scene window") }
-        let ownerSession = try fixture(ownerLayout: true)
+        let ownerSession = try fixture()
         let ownerPresenter = ownerSession.presenter
         let ownerRoot = try XCTUnwrap(ownerPresenter.root.subviews.first as? NodeView)
         ownerPresenter.apply(wireBatch([["op": "props", "id": Int(ownerRoot.id), "set": ["interactiveWidget": "resizes-visual"]]]))
@@ -811,7 +791,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
         defer { editor.removeFromSuperview() }
         XCTAssertTrue(editor.becomeFirstResponder())
         ownerPresenter.keyboardTop = topInWindow
-        ownerRoute.fitContentViewport(in: ownerRouteView.bounds, editor: .some(editor))
+        ownerRoute.fitContentViewport(in: ownerRouteView.bounds)
         XCTAssertTrue(scroll.writtenWhole, "owner layout drives RouteController.contentViewport via D14's writer")
         XCTAssertEqual(scroll.contentInset.bottom, 240, accuracy: 1.0)
         XCTAssertEqual(scroll.verticalScrollIndicatorInsets.bottom, 240, accuracy: 1.0)
@@ -846,24 +826,24 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertTrue(editor.becomeFirstResponder())
         ownerPresenter.keyboardTop = topInWindow
         ownerPresenter.pinnedRoom.grow(contentScroll, by: 32)
-        ownerRoute.fitContentViewport(in: ownerRouteView.bounds, editor: .some(editor))
+        ownerRoute.fitContentViewport(in: ownerRouteView.bounds)
         XCTAssertEqual(contentScroll.contentInset.bottom, 32, accuracy: 0.5,
                        "resizes-content fitContentViewport must not wipe live unclaimed reveal room")
         ownerPresenter.keyboardTop = nil
-        ownerRoute.fitContentViewport(in: ownerRouteView.bounds, editor: .some(editor))
+        ownerRoute.fitContentViewport(in: ownerRouteView.bounds)
         XCTAssertEqual(contentScroll.contentInset.bottom, 0, accuracy: 0.5,
                        "clearing keyboardTop unwinds unclaimed route contentViewport reveal room")
         editor.resignFirstResponder()
         ownerRoute.usesPageViewport = false
         ownerRoute.mount()
 
-        // Under resizes-content with no route-owned editor, owner layout skips legacy `fitSearchKeys`
-        // (no `.keyboardInsets` safe-area contribution written on the route controller).
+        // Under resizes-content with no route-owned editor, no `.keyboardInsets` safe-area contribution is written on
+        // the route controller
         ownerPresenter.keyboardTop = topInWindow
         let keyContrib = ContributionsIOS.Identity(node: ownerRoute.node.id, operation: .keyboardInsets)
-        SafeAreaSteps.stepping { ownerRoute.fitContentViewport(in: ownerRouteView.bounds, editor: .some(nil)) }
+        SafeAreaSteps.stepping { ownerRoute.fitContentViewport(in: ownerRouteView.bounds) }
         XCTAssertEqual(ContributionsIOS.existing(on: ownerRoute)?.effect(of: keyContrib) ?? .zero, .zero,
-                       "owner layout writes no legacy fitSearchKeys safe-area contribution")
+                       "the route writes no search-key safe-area contribution")
         // Presenter.reset() releases any claimed session viewport.
         ownerPresenter.apply(wireBatch([["op": "props", "id": Int(ownerRoot.id), "set": ["interactiveWidget": "resizes-visual"]]]))
         ownerPresenter.hostDocument(fixed: false)
@@ -874,48 +854,10 @@ final class OwnerUpdateIOSTests: XCTestCase {
         #if EXACT_INSPECT
         XCTAssertEqual(ScrollInsetsIOS.foreignWrites, [])
         #endif
-
-        // Clean up first window before booting the legacy fixture.
-        window?.isHidden = true
-        window = nil
-
-        // Legacy layout stays neutral: implicit viewports remain unclaimed and `fitSearchKeys` still writes.
-        let legacySession = try fixture(ownerLayout: false)
-        let legacyPresenter = legacySession.presenter
-        let legacyRoot = try XCTUnwrap(legacyPresenter.root.subviews.first as? NodeView)
-        legacyPresenter.apply(wireBatch([["op": "props", "id": Int(legacyRoot.id), "set": ["interactiveWidget": "resizes-visual"]]]))
-        legacyPresenter.hostDocument(fixed: false)
-        legacyPresenter.setKeyboardInset(180)
-        XCTAssertFalse(legacyPresenter.viewport.writtenWhole, "legacy layout leaves Presenter.viewport unclaimed")
-        XCTAssertEqual(legacyPresenter.viewport.contentInset.bottom, 180, accuracy: 0.5)
-        let (legacyRouteSurface, legacyRouteView) = try firstRoute(legacySession)
-        let legacyRoute = try XCTUnwrap(legacyRouteSurface as? RouteController)
-        legacyRoute.usesPageViewport = true
-        legacyRoute.mount()
-        legacyRouteView.layoutIfNeeded()
-        let legacyScroll = try XCTUnwrap(legacyRoute.contentViewport)
-        let legacyWin = try XCTUnwrap(legacyRouteView.window)
-        let legacyEditor = UITextField(frame: CGRect(x: 10, y: 10, width: 100, height: 30))
-        legacyRouteView.addSubview(legacyEditor)
-        defer { legacyEditor.removeFromSuperview() }
-        XCTAssertTrue(legacyEditor.becomeFirstResponder())
-        legacyPresenter.keyboardTop = legacyRouteView.convert(CGPoint(x: 0, y: legacyRouteView.bounds.maxY - 200), to: legacyWin).y
-        legacyRoute.fitContentViewport(in: legacyRouteView.bounds, editor: .some(legacyEditor))
-        XCTAssertFalse(legacyScroll.writtenWhole, "legacy layout leaves RouteController.contentViewport unclaimed")
-        XCTAssertEqual(legacyScroll.contentInset.bottom, 200, accuracy: 1.0)
-        legacyEditor.resignFirstResponder()
-        legacyRoute.usesPageViewport = false
-        legacyRoute.mount()
-        legacyPresenter.apply(wireBatch([["op": "props", "id": Int(legacyRoot.id), "set": ["interactiveWidget": "resizes-content"]]]))
-        legacyPresenter.keyboardTop = legacyRouteView.convert(CGPoint(x: 0, y: legacyRouteView.bounds.maxY - 240), to: legacyWin).y
-        let legacyContrib = ContributionsIOS.Identity(node: legacyRoute.node.id, operation: .keyboardInsets)
-        SafeAreaSteps.stepping { legacyRoute.fitContentViewport(in: legacyRouteView.bounds, editor: .some(nil)) }
-        XCTAssertGreaterThan(ContributionsIOS.existing(on: legacyRoute)?.effect(of: legacyContrib).bottom ?? 0, 100,
-                             "legacy layout still applies fitSearchKeys so the owner-layout bypass assertion is non-vacuous")
     }
 
     func testOwnerLayoutTransparentBarLeavesTopUnclearedAndUninsetWhileKeepingBottomBand() throws {
-        let session = try fixturePlan("EXACT_TRANSPARENT_BAR_PLAN", label: "owner-transparent-bar", ownerLayout: true, beforeItsWindow: true)
+        let session = try fixturePlan("EXACT_TRANSPARENT_BAR_PLAN", label: "owner-transparent-bar", beforeItsWindow: true)
         let nav = try XCTUnwrap(session.presenter.navigationHost.primaryNavigation)
         let route = try XCTUnwrap(nav.topViewController as? RouteController)
         XCTAssertFalse(nav.isNavigationBarHidden, "the transparent bar still shows")
@@ -961,7 +903,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
     }
 
     func testOwnerLayoutLargeTitleScrollOriginAndPullToRefreshStretchFilter() throws {
-        let session = try fixturePlan("EXACT_LARGE_TITLE_PLAN", label: "owner-large-title-refresh", ownerLayout: true)
+        let session = try fixturePlan("EXACT_LARGE_TITLE_PLAN", label: "owner-large-title-refresh")
         let view = try XCTUnwrap(session.view)
         let nav = try XCTUnwrap(session.presenter.navigationHost.primaryNavigation)
         let route = try XCTUnwrap(nav.topViewController as? RouteController)
@@ -1015,7 +957,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
     }
 
     func testOwnerLayoutDepartingAndOrphanedRouteHoldsOwnerSampleUntilGone() throws {
-        let session = try fixturePlan("EXACT_NAVIGATION_BARS_PLAN", label: "owner-departing", ownerLayout: true)
+        let session = try fixturePlan("EXACT_NAVIGATION_BARS_PLAN", label: "owner-departing")
         let nav = try XCTUnwrap(session.presenter.navigationHost.primaryNavigation)
         let host = try XCTUnwrap(window?.rootViewController)
 
@@ -1090,7 +1032,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
 
     func testOwnerLayoutDismissingModalHoldsOwnerSample() throws {
         guard hostedWindowScene() != nil else { throw missing("scene", "a sheet is presented from a window a scene holds") }
-        let session = try fixturePlan("EXACT_NAVIGATION_BARS_PLAN", label: "owner-dismissing-modal", ownerLayout: true)
+        let session = try fixturePlan("EXACT_NAVIGATION_BARS_PLAN", label: "owner-dismissing-modal")
         let openSheet = Agent(session: session).tap(["id": Int(try node(session, "start-open-sheet").id)])
         XCTAssertNil(openSheet["error"], "present modal sheet")
         until("modal sheet presented with owner sample") {
@@ -1114,11 +1056,11 @@ final class OwnerUpdateIOSTests: XCTestCase {
         try XCTUnwrap(session.presenter.views.values.first { $0.props["testId"] == testId }, "no \(testId)")
     }
 
-    private func fixturePlan(_ envVar: String, label: String, ownerLayout: Bool, beforeItsWindow: Bool = false) throws -> ExactSession {
+    private func fixturePlan(_ envVar: String, label: String, beforeItsWindow: Bool = false) throws -> ExactSession {
         let env = ProcessInfo.processInfo.environment
         let path = try XCTUnwrap(env[envVar], "build.mjs --test --ios compiles \(envVar)")
         let plan = try Data(contentsOf: URL(fileURLWithPath: path))
-        let session = ExactApp.shared.makeSession(label: label, ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: label)
         sessions.append(session)
         let view = ExactView(session: session)
         sessionView = view
@@ -1150,11 +1092,11 @@ final class OwnerUpdateIOSTests: XCTestCase {
     }
 
     /// The native fixture booted in a window of the test host's scene, 402 by 874.
-    private func fixture(ownerLayout: Bool = false, sends: Bool = true) throws -> ExactSession {
+    private func fixture(sends: Bool = true) throws -> ExactSession {
         let env = ProcessInfo.processInfo.environment
         let path = try XCTUnwrap(env["EXACT_FIXTURE_PLAN"], "build.mjs --test --ios compiles EXACT_FIXTURE_PLAN")
         let plan = try Data(contentsOf: URL(fileURLWithPath: path))
-        let session = ExactApp.shared.makeSession(label: "owner-update", ownerLayout: ownerLayout)
+        let session = ExactApp.shared.makeSession(label: "owner-update")
         if !sends { session.presenter.owners.samplesOwners = false }
         sessions.append(session)
         let view = ExactView(session: session)
