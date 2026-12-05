@@ -133,7 +133,7 @@ final class PushedNoticeIOSTests: XCTestCase {
                     self.window?.layoutIfNeeded()
                     departingCoverAfterReveal = navigation.covers[startRouteID]
                     if let notice = self.node("notice"), notice.window != nil {
-                        pressFrameNoticeY = notice.convert(notice.bounds, to: nil).minY
+                        pressFrameNoticeY = notice.convert(notice.laidOutBox, to: nil).minY
                         pressFrameBarBottom = navTop.view.safeAreaInsets.top
                     }
                 }
@@ -151,7 +151,8 @@ final class PushedNoticeIOSTests: XCTestCase {
                       listLayer.superlayer?.model() === list.layer.superlayer else { return nil }
                 return listLayer.convert(CGPoint.zero, to: nil).y
             }
-            samples.append((frameCount, noticeOrigin.y, noticeOrigin.y + noticeLayer.bounds.height, listY, barBottom))
+            // The notice's background reaches under the bar (LLP 1123 D13); its laid-out box rests below it
+            samples.append((frameCount, noticeOrigin.y, noticeOrigin.y + notice.laidOutBox.height, listY, barBottom))
         }
         let link = CADisplayLink(target: sampler, selector: #selector(FrameTicker.tick))
         link.add(to: .main, forMode: .common)
@@ -182,7 +183,7 @@ final class PushedNoticeIOSTests: XCTestCase {
 
         let settledBarBottom = nav.navigationBar.convert(nav.navigationBar.bounds, to: nil).maxY
         let settledNotice = try XCTUnwrap(node("notice"))
-        let settledNoticeY = settledNotice.convert(settledNotice.bounds, to: nil).minY
+        let settledNoticeY = settledNotice.convert(settledNotice.laidOutBox, to: nil).minY
         XCTAssertEqual(settledNoticeY, settledBarBottom, accuracy: 1.0, "settled notice sits below bar")
 
         for s in samples {
@@ -193,7 +194,7 @@ final class PushedNoticeIOSTests: XCTestCase {
                                "mid-push frame \(s.frame): list drawn at y=\(listY) instead of noticeMaxY=\(s.noticeMaxY)")
             }
         }
-        XCTAssertNil(detailRoute.collapseScroll, "collapseScroll cleared once notice sits above list")
+        XCTAssertTrue(detailRoute.collapseScroll === node("detail-list"), "the list the route names stays its registration (LLP 1123, the insets model's rule 4)")
     }
 
     /// Exercises the exact Contract `after(80, reveal)` timer path from #2055 (async posted timer -> `landFill`).
@@ -289,9 +290,9 @@ final class PushedNoticeIOSTests: XCTestCase {
         }
     }
 
-    /// A permanent flat-leaf banner (`box height=24 background-color="#ffd9b3"`, no props/handlers)
-    /// above `navigationScroll` stays a flat leaf, prevents top collapse, and sits under the bar.
-    func testAPermanentFlatLeafAboveNavigationScrollPreventsCollapseAndClearsTheBar() throws {
+    /// A permanent flat-leaf banner (`box height=24 background-color="#ffd9b3"`, reaching nothing) above
+    /// `navigationScroll` stays a flat leaf and sits under the bar.
+    func testAPermanentFlatLeafAboveNavigationScrollClearsTheBar() throws {
         guard let scene = hostedWindowScene() else {
             throw missing("scene", "navigation bar geometry requires a hosted window scene")
         }
@@ -311,7 +312,7 @@ final class PushedNoticeIOSTests: XCTestCase {
         let flatLeaves = flatChildIDs.compactMap { session.presenter.flats.leaves[$0] }
         XCTAssertEqual(flatLeaves.count, 1, "banner remains a FlatLeaf directly under the route")
         let banner = try XCTUnwrap(flatLeaves.first)
-        XCTAssertNil(route.collapseScroll, "permanent flat leaf above navigationScroll prevents top collapse")
+        XCTAssertTrue(route.collapseScroll === list, "the list the route names is its registration (LLP 1123, the insets model's rule 4)")
         let leafY = route.node.convert(banner.frame, to: nil).minY
         XCTAssertEqual(leafY, barBottom, accuracy: 1.0, "flat leaf draws below the bar, not at y=0")
         XCTAssertEqual(list.convert(list.bounds, to: nil).minY, barBottom + 24, accuracy: 1.0,

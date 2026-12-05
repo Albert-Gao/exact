@@ -358,9 +358,10 @@ final class NavigationBarIOSTests: XCTestCase {
             XCTAssertFalse(p.hasKeyboardEditor)
         } else {
             let view = try XCTUnwrap(session.view)
+            // The route's content root ends at the keys (LLP 1123 D3, D7)
             settle("the destination's editor and keyboard to own the layout") {
                 destination.isFirstResponder && p.keyboardInset > 0 &&
-                    abs(returning.node.bounds.height - view.keyboardLayoutGuide.layoutFrame.minY) < 0.5
+                    abs(returning.node.convert(returning.node.laidOutBox, to: view).maxY - view.keyboardLayoutGuide.layoutFrame.minY) < 0.5
             }
             XCTAssertEqual(p.viewportSize, full, "a focus handoff leaves the native container's size unchanged")
             XCTAssertNil(p.pendingFocusNode, "the focus request is delivered during the transition")

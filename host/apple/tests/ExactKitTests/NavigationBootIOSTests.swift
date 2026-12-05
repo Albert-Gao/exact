@@ -1103,9 +1103,11 @@ final class NavigationBootIOSTests: XCTestCase {
             beginTransaction()
             let session = try fixture("BOOT_PADDED", rotatable: synchronous), nav = session.presenter.navigationHost
             XCTAssertEqual(nav.bootOwner != nil, !synchronous)
-            let route = try XCTUnwrap(nav.activeRoute), list = try XCTUnwrap(route.collapseScroll?.scrollView)
+            let route = try XCTUnwrap(nav.activeRoute)
+            let list = try XCTUnwrap(session.presenter.views.values.first { $0.props["testId"] == "list" }?.scrollView)
             let safe = route.surface.safeAreaInsets
-            XCTAssertEqual(list.contentInset.top > 0, safe.top > 0, "authored padding adds clearance below the status bar")
+            // The route's padding holds the list clear of the band, so it reaches none and is inset by none (LLP 1123 D13)
+            XCTAssertEqual(list.contentInset.top, 0, "the list starts below the route's padding")
             let values = geometry(session), local = session.presenter.owners.toldUpdates[route.node.id]?.band
             XCTAssertEqual(local, safe, "the route's band is its safe area")
             commitTransaction()
@@ -1166,7 +1168,9 @@ final class NavigationBootIOSTests: XCTestCase {
                 ["op": "children", "id": 90005, "ids": old.container.subviews.compactMap { ($0 as? NodeView)?.id }],
                 ["op": "children", "id": parent.id, "ids": children],
                 ["op": "frame", "id": 90005, "x": f.minX, "y": f.minY, "w": f.width, "h": f.height],
-                ["op": "props", "id": route.node.id, "set": ["navigationScroll": "replacement"]]
+                ["op": "props", "id": route.node.id, "set": ["navigationScroll": "replacement"]],
+                // The registration the kernel's solve gives the route that names it (LLP 1123, the insets model's rule 4)
+                ["op": "edgeScrollers", "id": route.node.id, "edges": [90005, 90005]]
             ]))
             let replacement = try XCTUnwrap(p.views[90005])
             XCTAssertTrue(route.collapseScroll === replacement)

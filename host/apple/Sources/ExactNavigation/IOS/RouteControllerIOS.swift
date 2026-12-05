@@ -614,8 +614,12 @@ final class RouteController: UIViewController, UIScrollViewDelegate {
     /// An app changed the top or bottom selection, and the edge passes and covers that follow are owed
     /// (`NavigationHost.scrollEdgesChanged`)
     var scrollEdgesOwed = false
-    var nativeContentScroller: NodeView? {
-        guard let selected = contentScrollView(for: .top) else { return nil }
+    var nativeContentScroller: NodeView? { nativeScroller(for: .top) }
+
+    /// The route's node whose scroll view UIKit holds on `edge`, the route's document page's included; nil for none or
+    /// for a view outside the route.
+    func nativeScroller(for edge: NSDirectionalRectEdge) -> NodeView? {
+        guard let selected = contentScrollView(for: edge) else { return nil }
         var owner = (selected as? Viewport)?.documentNode
         var ancestor = selected.superview
         while owner == nil, let view = ancestor {

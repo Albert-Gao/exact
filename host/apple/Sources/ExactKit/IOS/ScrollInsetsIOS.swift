@@ -406,7 +406,9 @@ extension NodeView {
         }
         let reach = ScrollInsetsIOS.edgeInsets(terms.reach)
         if !reachGiven || self.reach != reach { setReach(reach) } else { placeScroll(sv) }
-        guard let owner = ViewPresentation.controller(for: self, layout: true)?.view else { return false }
+        // A route the launch holder still holds lies in its surface there, not in its own view
+        guard let controller = ViewPresentation.controller(for: self, layout: true) else { return false }
+        let owner = (controller as? any RouteSurface)?.surface ?? controller.view!
         let room = extras?.nativeScrollContentInsets ?? .zero
         // A keyboard toolbar's term stays out of the content's least height (`scrollFloor`), so short content rises only
         // by what the toolbar covers of it (LLP 1123 D7, `overlays-content`)

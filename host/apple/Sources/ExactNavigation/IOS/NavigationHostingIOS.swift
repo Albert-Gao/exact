@@ -25,6 +25,10 @@ extension RouteController: RouteSurface {
     var hosting: (any NavigationHosting)? { host }
     #if os(iOS)
     func registerEdges(top: NodeView?, bottom: NodeView?) {
+        // An app's own selection of an edge is the route's registration there, which Exact's scroller leaves (LLP 1123,
+        // the insets model's rule 4): the node whose scroll view it selected, or none for a view of the app's
+        let top = nativeContentScrollEdges.contains(.top) ? nativeScroller(for: .top) : top
+        let bottom = nativeContentScrollEdges.contains(.bottom) ? nativeScroller(for: .bottom) : bottom
         let log = { (edge: String, node: NodeView?) in
             self.host?.presenter.session?.log("navigation: route \(self.key) registers \(node.map { "scroller \($0.id)" } ?? "no scroller") on its \(edge) edge")
         }
