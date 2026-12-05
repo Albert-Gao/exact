@@ -352,6 +352,19 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertEqual(Presenter.band(document: scaled, safe: safeScaled), .init(top: 80, right: 16, bottom: 60, left: 24))
     }
 
+    /// The session's margins are the band the page is fitted inside of (LLP 1123 D13): the safe area where the page is
+    /// its safe area, none where the page covers the view, and none at the foot where the keys end the page above the
+    /// home indicator under `resizes-content`, since reach past the page would go under the keys.
+    func testTheSessionsMarginsAreTheBandThePageIsFittedInside() {
+        let whole = CGRect(x: 0, y: 0, width: 400, height: 800), safe = whole.inset(by: UIEdgeInsets(top: 40, left: 12, bottom: 30, right: 8))
+        XCTAssertEqual(Presenter.margins(page: safe, whole: whole, safe: safe, scale: 3), .init(top: 40, right: 8, bottom: 30, left: 12))
+        XCTAssertEqual(Presenter.margins(page: whole, whole: whole, safe: safe, scale: 3), .zero)
+        let keyed = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: 400 - safe.minY)
+        XCTAssertEqual(Presenter.margins(page: keyed, whole: whole, safe: safe, scale: 3), .init(top: 40, right: 8, bottom: 0, left: 12))
+        let covered = CGRect(x: 0, y: 0, width: 400, height: 400)
+        XCTAssertEqual(Presenter.margins(page: covered, whole: whole, safe: safe, scale: 3), .zero)
+    }
+
     func testTheKernelTakesAnEncodedUpdateAndRefusesATruncatedOne() throws {
         let session = try fixture()
         let (route, view) = try firstRoute(session)

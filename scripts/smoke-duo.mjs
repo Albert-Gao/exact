@@ -977,9 +977,9 @@ async function suite({ open: openSession, check: record }, reset) {
     const authored = await open({ host: 'ios', app: 'duo-lab', plan: plans['pushed-title'], chrome: 'agent', touch: 'agent' });
     try {
       await authored.tap('home-open-edit-overflow'); await settle(authored);
-      const layout = await authored.layout('route-edit');
-      check(layout.node.space.local.h > layout.viewport.h,
-        'authored chrome keeps the overflowing document allocation');
+      const layout = await authored.layout('route-edit'), { keyboard: keys } = await authored.state(), route = layout.node.space.window; // with the keys up its content root ends at their top, as a view pinned to its keyboard layout guide does (LLP 1123 D7)
+      check(keys.visible ? Math.abs(route.y + route.h - keys.top) <= 0.34 : layout.node.space.local.h > layout.viewport.h,
+        `authored chrome keeps the overflowing document allocation (route ${JSON.stringify(route)}, keys ${keys.visible ? keys.top : 'down'}, viewport ${JSON.stringify(layout.viewport)})`);
     } catch (e) { check(false, `authored-navigation: ${e.message}`); } finally { await authored.close(); }
   }
 
