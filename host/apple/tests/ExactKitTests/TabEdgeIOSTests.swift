@@ -1364,9 +1364,10 @@ final class TabEdgeIOSTests: XCTestCase {
         waitFor("dismissing the keyboard restores the row's inset") { abs(scroll.adjustedContentInset.bottom - obstruction) < 0.5 }
     }
 
-    /// A route that ignores the keyboard (`-exact-safe-area-ignore="keyboard"`) takes none of it under a search in its
-    /// bar, open or closing: its content root does not end at the keys, and its scroller's inset stays as it was, the
-    /// keyboard's term removed (LLP 1123 D4, D7, D14).
+    /// A route that ignores the keyboard (`-exact-safe-area-ignore="keyboard"`) under a search in its bar, open or closing:
+    /// the keys are no part of its safe area and its content root does not end at them, while its scroller, laid out in
+    /// the keyboard's layer, still takes them as its inset, the route's ignore not removing that term (LLP 1123 D4, D7,
+    /// D14's `keyboard`).
     func testARouteThatIgnoresTheKeyboardTakesNoneOfItUnderItsSearch() throws {
         guard #available(iOS 18.0, *) else { throw XCTSkip("setTabBarHidden is iOS 18") }
         guard hostedWindowScene() != nil else { throw missing("scene", "native search editing needs the hosted app responder lifecycle") }
@@ -1377,7 +1378,7 @@ final class TabEdgeIOSTests: XCTestCase {
         let route = try XCTUnwrap(p.navigationHost.activeRoute)
         let scroll = try XCTUnwrap(try node("content-grid").scrollView)
         waitForMainQueue("the route ignores the keys")
-        let inset = route.additionalSafeAreaInsets.bottom, adjusted = scroll.adjustedContentInset.bottom
+        let inset = route.additionalSafeAreaInsets.bottom
         let foot = route.node.convert(route.node.laidOutBox, to: nil).maxY
         let search = try XCTUnwrap(route.navigationItem.searchController)
         search.isActive = true
@@ -1390,7 +1391,7 @@ final class TabEdgeIOSTests: XCTestCase {
         waitForMainQueue("the route's fit after the keyboard")
         XCTAssertEqual(route.additionalSafeAreaInsets.bottom, inset, accuracy: 0.5, "the keys are not the route's safe area")
         XCTAssertEqual(route.node.convert(route.node.laidOutBox, to: nil).maxY, foot, accuracy: 0.5, "nor do they end its content root")
-        XCTAssertEqual(scroll.adjustedContentInset.bottom, adjusted, accuracy: 0.5, "nor its scroller's inset")
+        XCTAssertEqual(scroll.adjustedContentInset.bottom, 300, accuracy: 0.5, "its scroller's inset takes the keys")
         // Closing, the search is no longer active while the keys are still up
         search.isActive = false
         route.view.setNeedsLayout(); route.view.layoutIfNeeded()
