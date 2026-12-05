@@ -719,7 +719,9 @@ final class NativeListNavigationIOSTests: XCTestCase {
         XCTAssertEqual(collection.contentOffset.y + node.scrollTopInset(collection), top + shift, accuracy: 0.5, "scrollTop moves by the row's shift alone")
         let observation = Agent(session: session).layout([:])
         let measured = (observation["nodes"] as? [[String: Any]])?.first { ($0["id"] as? Int) == Int(node.id) }
-        XCTAssertEqual(measured?["sy"] as? Double ?? -1, Double(collection.contentOffset.y + node.scrollTopInset(collection)), accuracy: 0.5, "the new layout basis is reported as the current logical offset")
+        // While UIKit's animation of the bar's change runs, the agent reports where the offset is headed as its `target`
+        let reported = (measured?["target"] as? [String: Any])?["sy"] as? Double ?? measured?["sy"] as? Double ?? -1
+        XCTAssertEqual(reported, Double(collection.contentOffset.y + node.scrollTopInset(collection)), accuracy: 0.5, "the new layout basis is reported as the current logical offset")
     }
 
     /// Reveals row `offset` of the list from the expanded title, then lets a
