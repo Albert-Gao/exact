@@ -261,11 +261,11 @@ final class KeyboardFormIOSTests: XCTestCase {
         }
     }
 
-    /// Under the owner layout the room a field at the end takes above a bar pinned over its scroller is a held term of
+    /// The room a field at the end takes above a bar pinned over its scroller is a held term of
     /// D14's writer while the keys are up, driven by D14's kernel pinned depth, replaced by each reveal and given back
     /// when the keys go (LLP 1116.008 D8; LLP 1123 D7, D14). The bar is measured by its laid-out box, which its
     /// background reaches past to the screen's edge (D13).
-    func testUnderTheOwnerLayoutAFieldAtTheEndIsShownAboveABarPinnedOverItsScroller() throws {
+    func testAFieldAtTheEndIsShownAboveABarPinnedOverItsScroller() throws {
         guard hostedWindowScene() != nil else {
             throw missing("scene", "keyboard ownership requires the hosted app responder chain")
         }
@@ -308,7 +308,7 @@ final class KeyboardFormIOSTests: XCTestCase {
     /// content-only room from the clamped base start and raw base upper bound (including short content whose raw upper
     /// bound lies below its top inset), replaces or releases room across reveals and scrollers, and grants no extra
     /// range when no placement within the raised bounds can show the target (LLP 1123 D7, D14, "The writer").
-    func testUnderTheOwnerLayoutPinnedDepthDrivesRevealAndReplacesHeldRoom() throws {
+    func testPinnedDepthDrivesRevealAndReplacesHeldRoom() throws {
         let p = Presenter()
         let host = UIViewController()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 400))

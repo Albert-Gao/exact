@@ -249,10 +249,10 @@ final class PadBarIOSTests: XCTestCase {
 
     private var keysFrame: CGRect?
 
-    /// LLP 1123 D13 under the owner layout: under `resizes-content` the edge list is laid out above the system keys and
+    /// LLP 1123 D13: under `resizes-content` the edge list is laid out above the system keys and
     /// drawn under them to the window's bottom, its content inset clearing the keys and their bar, as a hand-built
     /// `UITableViewController` keeps its table whole under the keys; the focused field stays above them.
-    func testUnderTheOwnerLayoutTheListReachesUnderTheKeysAndItsContentClearsThem() throws {
+    func testTheListReachesUnderTheKeysAndItsContentClearsThem() throws {
         guard let scene = hostedWindowScene() else {
             throw missing("scene", "the system keyboard needs the hosted app's window scene")
         }

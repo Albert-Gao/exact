@@ -119,10 +119,10 @@ extension SearchLevelsIOSTests {
         check("with the results and the keys down")
     }
 
-    /// Under the owner layout the visible fallback list, the route's own list while a paired search's results hide,
+    /// The visible fallback list, the route's own list while a paired search's results hide,
     /// takes the paired search rule (LLP 1123, "Paired search"): the route keeps its size, so its list still runs to
     /// the route's foot, and the list's inset, not its frame, clears the keys and the field.
-    func testUnderTheOwnerLayoutTheFallbackListRunsToItsFootAndItsInsetClearsTheKeys() throws {
+    func testTheFallbackListRunsToItsFootAndItsInsetClearsTheKeys() throws {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "UIKit presents search and its keyboard in a window scene") }
         let fixture = try boot(regular: true, detailSearch: true)
         try fixture.navigate("/visual")

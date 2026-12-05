@@ -145,10 +145,10 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertFalse(ids.contains { host.covers[$0] != nil }, "no cover pads the route or insets its scrollers")
     }
 
-    /// Under the owner layout a route's top scroller reaches under its bar, and D14's writer puts its content back below
+    /// A route's top scroller reaches under its bar, and D14's writer puts its content back below
     /// it from the kernel's terms: its scroll view runs to the route view's top, and its adjusted top inset is the band
     /// it lies under (LLP 1123 D13, D14).
-    func testUnderTheOwnerLayoutARoutesTopScrollerReachesUnderItsBarAndIsWritten() throws {
+    func testARoutesTopScrollerReachesUnderItsBarAndIsWritten() throws {
         ScrollInsetsIOS.foreignWrites = []
         let session = try fixture()
         let (_, view) = try firstRoute(session)
@@ -175,10 +175,10 @@ final class OwnerUpdateIOSTests: XCTestCase {
         ScrollInsetsIOS.foreignWrites = []
     }
 
-    /// Under the owner layout a scroller's rows are among its writer's inputs, so a new row writes it again with the terms
+    /// A scroller's rows are among its writer's inputs, so a new row writes it again with the terms
     /// it holds; and the writer lets the scroll view go as the kernel withdraws its terms, giving back what its first
     /// write found with CSS `scrollTop` kept, until the next terms claim it again (LLP 1123 D14).
-    func testUnderTheOwnerLayoutAScrollersRowsWriteItAgainAndAWithdrawalGivesItBack() throws {
+    func testAScrollersRowsWriteItAgainAndAWithdrawalGivesItBack() throws {
         let session = try fixture()
         let (_, view) = try firstRoute(session)
         let p = session.presenter
@@ -214,11 +214,11 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertEqual(sv.contentOffset.y + sv.adjustedContentInset.top, scrollTop, accuracy: 0.5)
     }
 
-    /// Under the owner layout CSS `scrollTop` 0 is a written scroller's top at rest, past the inset D14's writer gives it:
+    /// CSS `scrollTop` 0 is a written scroller's top at rest, past the inset D14's writer gives it:
     /// an authored `scrollTop` scrolls its content that far past its start, measured as the writer keeps it, though the
     /// write collapses the large title the route's bar follows it with and the band it reaches under shrinks (LLP 1123
     /// D14).
-    func testUnderTheOwnerLayoutAnAuthoredScrollTopIsMeasuredFromTheScrollersStart() throws {
+    func testAnAuthoredScrollTopIsMeasuredFromTheScrollersStart() throws {
         let session = try fixture()
         let (_, view) = try firstRoute(session)
         let p = session.presenter
@@ -237,10 +237,10 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertLessThan(sv.adjustedContentInset.top, band, "the large title collapsed with it")
     }
 
-    /// Under the owner layout the top indicator of the scroller a route collapses its large title with clears the title's
+    /// The top indicator of the scroller a route collapses its large title with clears the title's
     /// inline bar while the title is large (LLP 1123 D14, the title's part; `ScrollInsetsIOSTests` checks the inline
     /// bar's height against UIKit's).
-    func testUnderTheOwnerLayoutALargeTitlesScrollerTakesItsInlineBarForItsTopIndicator() throws {
+    func testALargeTitlesScrollerTakesItsInlineBarForItsTopIndicator() throws {
         let session = try fixture()
         let (route, view) = try firstRoute(session)
         let node = try XCTUnwrap(route.collapseScroll, "the route collapses its title with a scroller")
@@ -856,7 +856,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
         #endif
     }
 
-    func testOwnerLayoutTransparentBarLeavesTopUnclearedAndUninsetWhileKeepingBottomBand() throws {
+    func testATransparentBarLeavesTopUnclearedAndUninsetWhileKeepingBottomBand() throws {
         let session = try fixturePlan("EXACT_TRANSPARENT_BAR_PLAN", label: "owner-transparent-bar", beforeItsWindow: true)
         let nav = try XCTUnwrap(session.presenter.navigationHost.primaryNavigation)
         let route = try XCTUnwrap(nav.topViewController as? RouteController)
@@ -902,7 +902,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertEqual(route.restingIncomingTop?.top, savedResting, "commit:false leaves live restingIncomingTop untouched")
     }
 
-    func testOwnerLayoutLargeTitleScrollOriginAndPullToRefreshStretchFilter() throws {
+    func testLargeTitleScrollOriginAndPullToRefreshStretchFilter() throws {
         let session = try fixturePlan("EXACT_LARGE_TITLE_PLAN", label: "owner-large-title-refresh")
         let view = try XCTUnwrap(session.view)
         let nav = try XCTUnwrap(session.presenter.navigationHost.primaryNavigation)
@@ -956,7 +956,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertEqual(scroll.contentOffset.y + scroll.adjustedContentInset.top, 0, accuracy: 1.0)
     }
 
-    func testOwnerLayoutDepartingAndOrphanedRouteHoldsOwnerSampleUntilGone() throws {
+    func testDepartingAndOrphanedRouteHoldsOwnerSampleUntilGone() throws {
         let session = try fixturePlan("EXACT_NAVIGATION_BARS_PLAN", label: "owner-departing")
         let nav = try XCTUnwrap(session.presenter.navigationHost.primaryNavigation)
         let host = try XCTUnwrap(window?.rootViewController)
@@ -1030,7 +1030,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
                      "once removed from the window, the orphaned route releases its sample")
     }
 
-    func testOwnerLayoutDismissingModalHoldsOwnerSample() throws {
+    func testDismissingModalHoldsOwnerSample() throws {
         guard hostedWindowScene() != nil else { throw missing("scene", "a sheet is presented from a window a scene holds") }
         let session = try fixturePlan("EXACT_NAVIGATION_BARS_PLAN", label: "owner-dismissing-modal")
         let openSheet = Agent(session: session).tap(["id": Int(try node(session, "start-open-sheet").id)])

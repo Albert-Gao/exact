@@ -99,9 +99,9 @@ final class NavigationBootIOSTests: XCTestCase {
 
     /// A command arriving during the temporary owner's layout requires the
     /// real owner as soon as the held sync runs.
-    /// Under the owner layout a route's root lies at its content root, its block less the band its host clears (LLP 1123
+    /// A route's root lies at its content root, its block less the band its host clears (LLP 1123
     /// D3): the launch holder keeps a route whose block fills the root, as it keeps one whose frame does.
-    func testUnderTheOwnerLayoutTheLaunchHolderKeepsARouteWhoseBlockFillsTheRoot() throws {
+    func testTheLaunchHolderKeepsARouteWhoseBlockFillsTheRoot() throws {
         guard hostedWindowScene() != nil else { throw missing("scene", "the boot owner needs a visible scene") }
         let session = try fixture("BARLESS_ROUTE"), presenter = session.presenter
         let holder = try XCTUnwrap(presenter.navigationHost.bootOwner, "the launch holder holds the route")

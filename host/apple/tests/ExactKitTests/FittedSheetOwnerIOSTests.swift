@@ -4,7 +4,7 @@ import XCTest
 @testable import ExactKit
 @testable import ExactNavigation
 
-/// LLP 1123 D7: iOS fitted-sheet transactions under the owner layout on a real
+/// LLP 1123 D7: iOS fitted-sheet transactions on a real
 /// `UISheetPresentationController` in a hosted window scene.
 final class FittedSheetOwnerIOSTests: XCTestCase {
     private var window: UIWindow?

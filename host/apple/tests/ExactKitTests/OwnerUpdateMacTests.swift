@@ -68,10 +68,10 @@ final class OwnerUpdateMacTests: XCTestCase {
         XCTAssertTrue(s.presenter.blocks.pending.isEmpty, "its update went with its block")
     }
 
-    /// Under the owner layout a pane's scroller at its top reaches under the title bar, and D14's writer puts its content
+    /// A pane's scroller at its top reaches under the title bar, and D14's writer puts its content
     /// back below the bar from the kernel's terms: its scroll view runs to its container's top, AppKit's adjustment off,
     /// its top content inset the band (LLP 1123 D13, D14).
-    func testUnderTheOwnerLayoutAPanesScrollerReachesUnderTheTitleBarAndIsWritten() throws {
+    func testAPanesScrollerReachesUnderTheTitleBarAndIsWritten() throws {
         let source = "component App\n  view\n    column\n      column testId=\"pane\" height=\"100%\"\n        scroll testId=\"list\" flex=1 min-height=0\n          column height=1000\n"
         let (s, _, container, _) = try owner(source: source)
         let list = try XCTUnwrap(s.presenter.views.values.first { $0.props["testId"] == "list" }), sv = try XCTUnwrap(list.scroll)
@@ -89,10 +89,10 @@ final class OwnerUpdateMacTests: XCTestCase {
         XCTAssertEqual(sv.contentInsets.top, safe, accuracy: 0.5, "its content starts below the bar")
     }
 
-    /// Under the owner layout a box scroller is held by D14's writer from creation and after release, rewrites when
+    /// A box scroller is held by D14's writer from creation and after release, rewrites when
     /// its authored scroll-inset rows change without new kernel terms, and rewrites against its container's new safe
     /// area when window chrome (a toolbar) grows at the same window size (LLP 1123 D14).
-    func testUnderTheOwnerLayoutAScrollerIsHeldFromCreationAndRewrittenOnStyleAndChromeChanges() throws {
+    func testAScrollerIsHeldFromCreationAndRewrittenOnStyleAndChromeChanges() throws {
         let source = """
             component App
               state bumped = false
@@ -111,7 +111,7 @@ final class OwnerUpdateMacTests: XCTestCase {
         let sv = try XCTUnwrap(list.scroll)
         let safe = container.safeAreaInsets.top
         XCTAssertGreaterThan(safe, 0, "under the title bar")
-        XCTAssertTrue(sv.writerHolds, "held from creation under the owner layout")
+        XCTAssertTrue(sv.writerHolds, "held from creation")
         let deadline = Date().addingTimeInterval(5)
         while ScrollInsetsMac.claim(of: sv) == nil, Date() < deadline { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
         let claim = try XCTUnwrap(ScrollInsetsMac.claim(of: sv))
@@ -141,12 +141,12 @@ final class OwnerUpdateMacTests: XCTestCase {
 
         // Releasing the claim restores the zero creation baseline, and writerHolds keeps legacy chrome writers off.
         ScrollInsetsMac.release(sv)
-        XCTAssertTrue(sv.writerHolds, "remains held after release under the owner layout")
+        XCTAssertTrue(sv.writerHolds, "remains held after release")
         sv.tile()
         XCTAssertTrue(NSEdgeInsetsEqual(sv.scrollerInsets, NSEdgeInsetsZero), "legacy chrome writer leaves it after release")
     }
 
-    /// Under the owner layout a box scroller is held before it enters a window (with no claim yet), writes on window
+    /// A box scroller is held before it enters a window (with no claim yet), writes on window
     /// entry via `viewDidMoveToWindow` alone (without `blocks.show`), keeps bordered `clipInsets` clearance, rewrites
     /// when an ancestor shifts its band or when its block is released back to the session view, skips unchanged
     /// scrollers so a resting offset is not jumped, clears stale `reach` when `overflow` becomes visible,
@@ -303,7 +303,7 @@ final class OwnerUpdateMacTests: XCTestCase {
         XCTAssertNil(s.runtime.ownerReports(session: update.encode()).error)
     }
 
-    /// Under the owner layout, a plain macOS window with no hosted blocks publishes `SessionUpdateMac` on mount and
+    /// A plain macOS window with no hosted blocks publishes `SessionUpdateMac` on mount and
     /// again when chrome (a toolbar) changes, so observations against `session` and `window-content` resolve live
     /// without manual `ownerReports` calls (LLP 1123 D2, D9).
     func testAPlainMacWindowPublishesSessionUpdateOnMountAndToolbarChange() throws {

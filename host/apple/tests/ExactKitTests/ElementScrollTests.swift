@@ -784,10 +784,9 @@ final class ElementScrollTests: XCTestCase {
     }
 
     #if os(iOS)
-    /// Under the owner layout, `IntoView.elementPageInsets` aligns page reveals inside the kernel's
-    /// `ownerCleared` clearance + `implicitPortInsets` (excluding content-only `implicitRevealRoom`)
-    /// rather than reading retired `RouteGeometry.clearanceOff` / `insetsNoTop`.
-    func testOwnerLayoutElementPageInsetsAlignsInsideOwnerClearedAndRespectsIgnore() throws {
+    /// `IntoView.elementPageInsets` aligns page reveals inside the kernel's `ownerCleared` clearance and
+    /// `implicitPortInsets` (excluding content-only `implicitRevealRoom`).
+    func testElementPageInsetsAlignsInsideOwnerClearedAndRespectsIgnore() throws {
         let env = ProcessInfo.processInfo.environment
         let path = try XCTUnwrap(env["EXACT_FIXTURE_PLAN"], "build.mjs --test --ios compiles EXACT_FIXTURE_PLAN")
         let plan = try Data(contentsOf: URL(fileURLWithPath: path))
@@ -837,8 +836,7 @@ final class ElementScrollTests: XCTestCase {
             route.mount()
         }
 
-        // Legacy `RouteGeometry.clearanceOff` says top is off (`-exact-safe-area-ignore` absent, legacy prop set),
-        // yet under `ownerLayout = true` `elementPageInsets` reads `owners.ownerCleared`, not legacy props!
+        // A transparent bar leaves the route's top uncleared, which `elementPageInsets` reads from `owners.ownerCleared`
         route.node.props["navigationBar"] = "transparent"
         let targetYInScroll = target.convert(target.bounds, to: sv).minY
         sv.contentOffset = .zero

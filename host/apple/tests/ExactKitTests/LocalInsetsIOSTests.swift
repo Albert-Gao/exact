@@ -114,12 +114,12 @@ final class LocalInsetsIOSTests: XCTestCase {
         XCTAssertEqual(session.presenter.insets.top, 0, "env() stays the document's")
     }
 
-    /// Under the owner layout a route placed by its own left inset (`left="var(--exact-safe-area-inset-left)"`,
+    /// A route placed by its own left inset (`left="var(--exact-safe-area-inset-left)"`,
     /// `host/apple/tests/fixtures/route-own-inset.contract`) is set in by a side band once: its content root starts
     /// past the band (LLP 1123 D3), where the route's inset reads 0, so the card in its padded column starts at the
     /// band's width plus the padding. On the default layout moving the route past the band takes away the inset that
     /// moved it, and the route does not settle.
-    func testUnderTheOwnerLayoutARoutePlacedByItsOwnSideInsetIsSetInByTheBandOnce() throws {
+    func testARoutePlacedByItsOwnSideInsetIsSetInByTheBandOnce() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "the bars and the safe area are a scene window's") }
         let (session, view) = try fixture(scene, "ROUTE_OWN_INSET")
         let navigation = session.presenter.navigationHost, agent = Agent(session: session)

@@ -71,7 +71,7 @@ extension ContentOwnersIOSTests {
 
     /// Shown panes reach their route's edges on the first split and through axis changes. Each
     /// clears its own band once, with no inset at a seam (LLP 1123 D2, "Nested owners clear once", D13, D14).
-    func testUnderTheOwnerLayoutArrangedPanesReachTheirRouteEdgesAndClearTheirOwnBands() throws {
+    func testArrangedPanesReachTheirRouteEdgesAndClearTheirOwnBands() throws {
         guard #available(iOS 27.1, *) else { throw XCTSkip("arrangements require iOS 27.1") }
         guard let scene = hostedWindowScene() else { throw missing("scene", "pane owners take the safe areas of a hosted route") }
         let (session, route, panes) = try ownerPanes(in: scene)
@@ -172,7 +172,7 @@ extension ContentOwnersIOSTests {
     /// With nothing written about sides, an arrangement on the open display runs under the side band to the display's
     /// edge, so its panes meet at the fold. Only the pane under the band clears it, in its own content, and its
     /// indicator stays at the display's edge (LLP 1123 D3, D13, D14).
-    func testUnderTheOwnerLayoutArrangedPanesMeetAtTheFoldAndClearTheirOwnSideBand() throws {
+    func testArrangedPanesMeetAtTheFoldAndClearTheirOwnSideBand() throws {
         guard #available(iOS 27.1, *) else { throw XCTSkip("arrangements require iOS 27.1") }
         guard let scene = hostedWindowScene() else { throw missing("scene", "pane owners take the safe areas of a hosted route") }
         let (session, route, panes) = try ownerPanes(in: scene)
@@ -251,7 +251,7 @@ extension ContentOwnersIOSTests {
 
     /// Both side-by-side scrollers reach their route's top and bottom and inset their own content
     /// by the band's depth (LLP 1123 D13, D14).
-    func testUnderTheOwnerLayoutSideBySideScrollersReachTheirRouteEdges() throws {
+    func testSideBySideScrollersReachTheirRouteEdges() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "side-by-side scrollers take the safe area of a hosted route") }
         let (_, route, panes) = try ownerPanes(in: scene)
         XCTAssertEqual(panes[0].node.convert(panes[0].node.bounds, to: route).maxX,

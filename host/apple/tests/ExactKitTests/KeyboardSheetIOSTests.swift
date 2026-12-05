@@ -63,9 +63,9 @@ final class KeyboardSheetIOSTests: XCTestCase {
         try toolbarSitsOnTheKeys(try fixture(scene))
     }
 
-    /// Under the owner layout the sheet's block stays its controller's bounds and the kernel clears the keyboard's
+    /// The sheet's block stays its controller's bounds and the kernel clears the keyboard's
     /// occupancy from it, which covers the bottom band (LLP 1123 D3, D7): the toolbar still sits on the keys.
-    func testUnderTheOwnerLayoutASheetsKeyboardToolbarSitsOnTheKeys() throws {
+    func testASheetsKeyboardToolbarSitsOnTheKeys() throws {
         guard let scene = hostedWindowScene() else {
             throw missing("scene", "a sheet and the system keyboard need the hosted app's window scene")
         }

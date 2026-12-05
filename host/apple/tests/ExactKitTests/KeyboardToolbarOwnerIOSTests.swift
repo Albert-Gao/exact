@@ -3,7 +3,7 @@ import UIKit
 import XCTest
 @testable import ExactKit
 
-/// LLP 1123 D7 under the owner layout, over `host/apple/tests/fixtures/keyboard-toolbar.contract`: under
+/// LLP 1123 D7, over `host/apple/tests/fixtures/keyboard-toolbar.contract`: under
 /// `overlays-content` the keyboard toolbar rides the keys, and the transcript ending on it, which D14's writer holds,
 /// takes the kernel's term for the lift as its bottom inset, so its content ends on the raised toolbar. A transcript
 /// that follows its end and rests there keeps its content on the toolbar in every frame the keys' animation shows.
@@ -18,7 +18,7 @@ final class KeyboardToolbarOwnerIOSTests: XCTestCase {
         super.tearDown()
     }
 
-    func testUnderTheOwnerLayoutATranscriptOnAKeyboardToolbarTakesItsLift() throws {
+    func testATranscriptOnAKeyboardToolbarTakesItsLift() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "the system keyboard needs the hosted app's window scene") }
         let path = try XCTUnwrap(ProcessInfo.processInfo.environment["EXACT_KEYBOARD_TOOLBAR_PLAN"], "build.mjs --test --ios compiles the fixture")
         let session = ExactApp.shared.makeSession(label: "keyboard-toolbar-owner")
