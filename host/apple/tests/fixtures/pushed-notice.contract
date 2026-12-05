@@ -1,6 +1,6 @@
 // PushedNoticeIOSTests (#2055): a pushed route whose row above navigationScroll
 // mounts while UIKit's push animation is still running, plus a permanent
-// leaf above navigationScroll and a level-1 large-title variant.
+// banner above navigationScroll and a level-1 large-title variant.
 routes nav
   tab start "/"
     detail "/detail"
