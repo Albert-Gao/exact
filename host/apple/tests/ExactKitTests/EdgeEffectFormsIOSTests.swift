@@ -4,9 +4,8 @@ import XCTest
 @testable import ExactKit
 
 /// LLP 1123 D14 on iOS: a scroller's edge effect per edge, a style and a visibility each, as UIKit holds them, from
-/// `-exact-scroll-edge-effect-style` and `-exact-scroll-edge-effect-hidden`; until activation the retired
-/// `-exact-scroll-edge-effect` gives each aspect the new forms do not set (§"What it replaces"). A hidden edge has
-/// none of LLP 1131's control bars, and the retired form's `none` hides both edges, so neither has any.
+/// `-exact-scroll-edge-effect-style` and `-exact-scroll-edge-effect-hidden`. A hidden edge has none of LLP 1131's
+/// control bars.
 final class EdgeEffectFormsIOSTests: XCTestCase {
     private let soft = "scroll_edge_effect_soft", hard = "scroll_edge_effect_hard", hidden = "scroll_edge_effect_hidden"
     // The `<edges>` bits (D13, D14)
@@ -46,9 +45,8 @@ final class EdgeEffectFormsIOSTests: XCTestCase {
         }
     }
 
-    /// Each edge takes the style its item names and its own visibility, whatever the retired form says, and an edge the
-    /// style form leaves out is `automatic`; an aspect the new forms do not set follows the retired form, whose word
-    /// styles every edge and whose `none` hides every edge and leaves them `automatic`. `start` and `end` follow the
+    /// Each edge takes the style its item names and its own visibility, and an edge the style form leaves out is
+    /// `automatic`. `start` and `end` follow the
     /// scroller's direction: an edge one set names by `start` or `end` and the other by `left` or `right` takes the
     /// style of the set that names it by `start` or `end`, in either direction and whichever set that is; an edge both
     /// sets name alike, physically or by `start` or `end`, is hard.
@@ -56,11 +54,11 @@ final class EdgeEffectFormsIOSTests: XCTestCase {
         guard #available(iOS 26, *) else { throw XCTSkip("UIScrollEdgeEffect needs iOS 26") }
         let logical: [String: Any] = [soft: start, hard: left, hidden: end]
         let cases: [(style: [String: Any], effects: [String])] = [
-            (["scroll_edge_effect": "none", soft: top, hard: bottom, hidden: 0], ["soft", "automatic", "hard", "automatic"]),
-            (["scroll_edge_effect": "soft", soft: 0, hard: left | right, hidden: top], ["hidden automatic", "hard", "automatic", "hard"]),
-            (["scroll_edge_effect": "soft", hidden: top], ["hidden soft", "soft", "soft", "soft"]),
-            (["scroll_edge_effect": "none", soft: left, hard: 0], ["hidden automatic", "hidden soft", "hidden automatic", "hidden automatic"]),
-            (["scroll_edge_effect": "hard"], ["hard", "hard", "hard", "hard"]),
+            ([soft: top, hard: bottom, hidden: 0], ["soft", "automatic", "hard", "automatic"]),
+            ([soft: 0, hard: left | right, hidden: top], ["hidden automatic", "hard", "automatic", "hard"]),
+            ([soft: top | right | bottom | left, hidden: top], ["hidden soft", "soft", "soft", "soft"]),
+            ([soft: left, hard: 0, hidden: top | right | bottom | left], ["hidden automatic", "hidden soft", "hidden automatic", "hidden automatic"]),
+            ([hard: top | right | bottom | left], ["hard", "hard", "hard", "hard"]),
             ([:], ["automatic", "automatic", "automatic", "automatic"]),
             (logical, ["automatic", "soft", "automatic", "hidden automatic"]),
             (logical.merging(["direction": "rtl"]) { a, _ in a }, ["automatic", "hidden hard", "automatic", "soft"]),
@@ -75,13 +73,13 @@ final class EdgeEffectFormsIOSTests: XCTestCase {
         }
     }
 
-    /// A restyle moves each edge, a cleared form giving its aspect back to the retired one, and a box that comes to scroll
+    /// A restyle moves each edge, and a box that comes to scroll
     /// takes its effects with its new scroll view, as does a swipe's scroller, whose scroll view waits until it is needed.
     func testARestyleMovesEachEdgeAndANewScrollViewTakesThem() throws {
         guard #available(iOS 26, *) else { throw XCTSkip("UIScrollEdgeEffect needs iOS 26") }
-        let (p, v) = scroller(["scroll_edge_effect": "none", hidden: bottom])
-        XCTAssertEqual(try effects(v), ["automatic", "automatic", "hidden automatic", "automatic"])
-        p.apply(wireBatch([["op": "style", "id": 2, "style": scrolling(["scroll_edge_effect": "none"], "auto")]]))
+        let (p, v) = scroller([soft: top, hidden: bottom])
+        XCTAssertEqual(try effects(v), ["soft", "automatic", "hidden automatic", "automatic"])
+        p.apply(wireBatch([["op": "style", "id": 2, "style": scrolling([hidden: top | right | bottom | left], "auto")]]))
         XCTAssertEqual(try effects(v), ["hidden automatic", "hidden automatic", "hidden automatic", "hidden automatic"])
         let (q, w) = scroller([soft: top, hidden: right], kind: "view", overflow: "visible")
         XCTAssertNil(w.scrollView, "no scroll view while it does not scroll")

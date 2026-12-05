@@ -173,7 +173,7 @@ final class PageEdgesIOSTests: XCTestCase {
         guard UIApplication.shared.connectedScenes.first is UIWindowScene else { throw missing("scene", "the status bar and the safe area are a scene window's") }
         let (session, view) = try fixture()
         let safe = view.safeAreaInsets, list = try node(session, "list"), sv = try XCTUnwrap(list.scroll)
-        XCTAssertEqual(list.reach, UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0))
+        XCTAssertEqual(list.reach, safe, "it reaches the band on each edge it meets, the sides' too (LLP 1123 D13)")
         XCTAssertEqual(sv.convert(sv.bounds, to: nil).minY, 0, accuracy: 0.5, "its scroll view starts at the screen's top")
         XCTAssertEqual(sv.convert(sv.bounds, to: nil).maxY, view.bounds.maxY, accuracy: 0.5, "and ends at its foot")
         XCTAssertEqual(sv.contentOffset.y + list.scrollTopInset(sv), 0, accuracy: 0.5, "scrollTop 0 is the rest under the band")
@@ -184,7 +184,7 @@ final class PageEdgesIOSTests: XCTestCase {
         // A scroller that clips its own overflow (`overflow-x: hidden`) keeps its reach, its clip given to its scroll view
         list.style["overflow_x"] = .string("hidden")
         list.syncScroll()
-        XCTAssertEqual(list.reach, UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0))
+        XCTAssertEqual(list.reach, safe)
         XCTAssertFalse(list.clipsToBounds)
         // The agent still names it as what clips its content
         let facts = try XCTUnwrap(Agent(session: session).layout(["id": Int(top.id)])["node"] as? [String: Any])
@@ -338,10 +338,10 @@ final class PageEdgesIOSTests: XCTestCase {
         ExactGroupedLists.install()
         let (session, view) = try fixture("PAGE_EDGES_GROUPED")
         let list = try node(session, "list"), safe = view.safeAreaInsets
-        // The bands at the top and the foot, or only the foot's on the iPhone Duo, whose status bar stands in a side column
+        // The bands at the top and the foot, or the foot's and the sides' on the iPhone Duo, whose status bar stands in a side column
         until("UIKit draws the list") { list.scrollView is UICollectionView && list.reach.top + list.reach.bottom > 0 }
         let cv = try XCTUnwrap(list.scrollView as? UICollectionView)
-        XCTAssertEqual(list.reach, UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0))
+        XCTAssertEqual(list.reach, safe, "it reaches the band on each edge it meets, the sides' too (LLP 1123 D13)")
         XCTAssertEqual(cv.convert(cv.bounds, to: nil).minY, 0, accuracy: 0.5, "its collection view starts at the screen's top")
         XCTAssertEqual(cv.convert(cv.bounds, to: nil).maxY, view.bounds.maxY, accuracy: 0.5, "and ends at its foot")
         XCTAssertEqual(cv.contentOffset.y + list.scrollTopInset(cv), 0, accuracy: 0.5, "scrollTop 0 is the rest under the band")

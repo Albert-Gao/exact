@@ -1394,19 +1394,19 @@ final class TabEdgeIOSTests: XCTestCase {
     }
 
     /// A route's reactions to its safe area's change and to its layout are held apart through a change in steps: one laid
-    /// out within the steps still reports its covers once they end (LLP 1123 D11).
-    func testARouteLaidOutWithinAChangeInStepsStillReportsItsCovers() throws {
-        let navigation = try fixture().presenter.navigationHost
-        let route = try XCTUnwrap(navigation.activeRoute)
+    /// out within the steps still lays its view out as they end, and tells its owner the new band (LLP 1123 D2, D11).
+    func testARouteLaidOutWithinAChangeInStepsStillTellsItsBand() throws {
+        let presenter = try fixture().presenter
+        let route = try XCTUnwrap(presenter.navigationHost.activeRoute)
+        let band = { presenter.owners.toldUpdates[route.node.id]?.band?.bottom ?? 0 }
         for laidOut in [false, true] {
-            let reported = navigation.coversReported, cover = navigation.covers[route.node.id]
+            let before = band()
             SafeAreaSteps.stepping {
                 route.additionalSafeAreaInsets.bottom += 30
                 if laidOut { route.view.setNeedsLayout(); route.view.layoutIfNeeded() }
             }
-            XCTAssertGreaterThan(navigation.coversReported, reported, "laid out \(laidOut): the change is reported at the end of the steps")
-            XCTAssertNotEqual(navigation.covers[route.node.id], cover)
-            waitForMainQueue()
+            XCTAssertFalse(route.safeAreaNeedsLayout, "laid out \(laidOut): the change is laid out at the end of the steps")
+            waitFor("laid out \(laidOut): the owner is told the band 30 points deeper") { abs(band() - before - 30) < 0.5 }
         }
     }
 

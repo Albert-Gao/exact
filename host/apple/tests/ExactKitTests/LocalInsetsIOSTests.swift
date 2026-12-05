@@ -4,14 +4,14 @@ import XCTest
 @testable import ExactKit
 @testable import ExactNavigation
 
-/// LLP 1123 D9 over `scripts/fixtures/bar-insets.contract`: a route's content
-/// reads its controller's safe area, the navigation bar's height in it, as
-/// `var(--exact-safe-area-inset-*)`, so a background reaches up under the bar
-/// without a hard-coded height (expo/exact#36), on an iPhone and an iPad
-/// alike; a box outside every route reads the screen's insets, and a sheet's
-/// content its sheet's. And over `scripts/fixtures/bar-hero.contract`, a
-/// route whose scroller starts at its top opts that edge out of its
-/// clearance (D4), so the scroller's first box reaches under the bar. And
+/// LLP 1123 D2, D3, D9 and D13 over `scripts/fixtures/bar-insets.contract`: a
+/// route lays out in its content root, clear of its controller's safe area,
+/// the navigation bar's height in it, and its owner is told that band; its
+/// content reads 0 there, and a background reaches up under the bar without a
+/// hard-coded height, on an iPhone and an iPad alike; a box outside every
+/// route reads the screen's insets. And over
+/// `scripts/fixtures/bar-hero.contract`, a scroller at a route's top that
+/// ignores its top edge (D4) brings its first box under the bar. And
 /// over `scripts/fixtures/bar-control.contract`, a box between the bar and
 /// the scroller is content: the scroller gets no inset for it.
 /// And over `scripts/fixtures/root-overlay.contract`, a box over the routes
@@ -91,7 +91,7 @@ final class LocalInsetsIOSTests: XCTestCase {
         XCTAssertEqual(p.insets.top, 0, "env() remains the document's inset under auto")
     }
 
-    func testARoutesContentReadsItsBarsAndABackgroundReachesUnderThem() throws {
+    func testARoutesContentClearsItsBarsAndABackgroundReachesUnderThem() throws {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
             throw missing("scene", "the bars and the safe area are a scene window's")
         }
@@ -108,13 +108,14 @@ final class LocalInsetsIOSTests: XCTestCase {
             return abs(self.onScreen(first).minY - bars.top) < 0.5
         }
         let sidebar = try XCTUnwrap(node(session, "sidebar")), list = try XCTUnwrap(node(session, "list"))
-        XCTAssertEqual(onScreen(sidebar).minY, onScreen(route).minY, accuracy: 0.5, "the sidebar's background starts at the route's top, under the bar")
-        XCTAssertEqual(onScreen(sidebar).minY, 0, accuracy: 0.5, "which is the screen's")
+        XCTAssertEqual(onScreen(route).minY, bars.top, accuracy: 0.5, "the route lays out in its content root, below the bar")
+        XCTAssertEqual(sidebar.convert(sidebar.laidOutBox, to: nil).minY, bars.top, accuracy: 0.5, "the sidebar's margin reads 0 there")
+        XCTAssertEqual(onScreen(sidebar).minY, 0, accuracy: 0.5, "its background reaches the screen's top, under the bar (LLP 1123 D13)")
         let first = try XCTUnwrap(node(session, "sidebar-first"))
         XCTAssertEqual(onScreen(first).minY, bars.top, accuracy: 0.5, "its content starts below the bar: \(bars.top) points, read, not written")
         XCTAssertEqual(onScreen(list).minY, bars.top, accuracy: 0.5, "the list beside it already cleared the bar and stays")
         let absolute = try XCTUnwrap(node(session, "absolute-probe"))
-        XCTAssertEqual(onScreen(absolute).minY, bars.top, accuracy: 0.5, "the absolute child's local inset clears the route's cover once")
+        XCTAssertEqual(onScreen(absolute).minY, bars.top, accuracy: 0.5, "the absolute child, which reads 0, clears the bar once")
         let probe = try XCTUnwrap(node(session, "root-probe"))
         XCTAssertEqual(probe.bounds.height, view.safeAreaInsets.top, accuracy: 0.5, "outside every route, the screen's top inset, though env() is 0")
         XCTAssertEqual(session.presenter.insets.top, 0, "env() stays the document's")
@@ -123,8 +124,8 @@ final class LocalInsetsIOSTests: XCTestCase {
     /// A route placed by its own left inset (`left="var(--exact-safe-area-inset-left)"`,
     /// `host/apple/tests/fixtures/route-own-inset.contract`) is set in by a side band once: its content root starts
     /// past the band (LLP 1123 D3), where the route's inset reads 0, so the card in its padded column starts at the
-    /// band's width plus the padding. On the default layout moving the route past the band takes away the inset that
-    /// moved it, and the route does not settle.
+    /// band's width plus the padding, and it settles there: were it to read the band it moved past, it would move again.
+    /// The owner's band stays the controller's, 62 points on the left (D2).
     func testARoutePlacedByItsOwnSideInsetIsSetInByTheBandOnce() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "the bars and the safe area are a scene window's") }
         let (session, view) = try fixture(scene, "ROUTE_OWN_INSET")
@@ -139,7 +140,7 @@ final class LocalInsetsIOSTests: XCTestCase {
         }
         func rests() -> Bool {
             abs(view.safeAreaInsets.left - band) < 0.5 && abs(onScreen(route).minX - band) < 0.5 && abs(onScreen(card).minX - band - 16) < 0.5
-                && self.told(session, route.id)?[3] == 0 && !navigation.coversAnswerOwed && session.isIdle && !agent.nativeInFlight()
+                && abs((self.told(session, route.id)?[3] ?? 0) - band) < 0.5 && !navigation.coversAnswerOwed && session.isIdle && !agent.nativeInFlight()
         }
         waitFor("the route rests past the band, where it reads no left inset, its card 16 points in", facts: facts) { rests() }
         // A measure taken at rest moves nothing
@@ -220,7 +221,9 @@ final class LocalInsetsIOSTests: XCTestCase {
         return (session, first)
     }
 
-    func testASheetsContentReadsTheSheetsInsets() throws {
+    /// A sheet's route lays out in its content root, clear of the sheet's own bottom band, which its owner is told: its
+    /// content reads 0 there (LLP 1123 D2, D3, D9).
+    func testASheetsContentLiesClearOfTheSheetsBand() throws {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
             throw missing("scene", "the bars and the safe area are a scene window's")
         }
@@ -233,10 +236,11 @@ final class LocalInsetsIOSTests: XCTestCase {
         }
         let sheet = try XCTUnwrap(node(session, "sheet"))
         let c = try XCTUnwrap(session.presenter.navigationHost.controllers[sheet.id])
-        until("the probe reads the sheet's own bottom inset") {
-            guard let probe = self.node(session, "sheet-probe") else { return false }
-            return abs(probe.bounds.height - c.view.safeAreaInsets.bottom) < 0.5
+        until("the sheet's owner is told its own bottom band") {
+            c.view.safeAreaInsets.bottom > 0 && abs((self.told(session, sheet.id)?[2] ?? 0) - c.view.safeAreaInsets.bottom) < 0.5
         }
+        let probe = try XCTUnwrap(node(session, "sheet-probe"))
+        XCTAssertEqual(probe.bounds.height, 0, accuracy: 0.5, "its content, clear of the band, reads none of it")
     }
 
     /// The sides a sheet's content reads while the sheet moves in are the ones it lands with, so nothing in it moves
@@ -397,19 +401,19 @@ final class LocalInsetsIOSTests: XCTestCase {
         }
     }
 
-    /// A route coming back in a pop reads the sides it returns to while the pop runs, as UIKit gives them to it, not the
-    /// ones it left with, and keeps its top and bottom, which the bars' transition moves, until the pop ends.
-    func testARouteComingBackInAPopReadsItsNewSidesDuringThePop() throws {
+    /// A route coming back in a pop is told the sides it returns to while the pop runs, as UIKit gives them to it, not the
+    /// ones it left with, and keeps its top and bottom, which the bars' transition moves, until the pop ends (LLP 1123 D2).
+    func testARouteComingBackInAPopIsToldItsNewSidesDuringThePop() throws {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
             throw missing("scene", "the bars and the safe area are a scene window's")
         }
         let (session, _) = try fixture(scene)
         let navigation = session.presenter.navigationHost
-        until("the route shows") { self.node(session, "more") != nil && self.node(session, "left-probe") != nil }
-        let route = try XCTUnwrap(node(session, "route")), probe = try XCTUnwrap(node(session, "left-probe"))
+        until("the route shows") { self.node(session, "more") != nil }
+        let route = try XCTUnwrap(node(session, "route"))
         let c = try XCTUnwrap(navigation.controllers[route.id]), nav = try XCTUnwrap(c.navigationController)
-        until("the first route's insets are reported") { self.told(session, route.id) != nil }
-        let before = try XCTUnwrap(self.told(session, route.id)), width = probe.bounds.width
+        until("the first route's band is told") { self.told(session, route.id) != nil }
+        let before = try XCTUnwrap(self.told(session, route.id))
         _ = Agent(session: session).tap(["id": Int(try XCTUnwrap(node(session, "more")).id)])
         until("the pushed route lands, the first out of the window") {
             nav.viewControllers.count == 2 && nav.transitionCoordinator == nil && c.viewIfLoaded?.window == nil
@@ -420,29 +424,32 @@ final class LocalInsetsIOSTests: XCTestCase {
         window?.layoutIfNeeded()
         XCTAssertEqual(self.told(session, route.id), before, "away, it keeps what it had")
         nav.popViewController(animated: true)
-        var during: (width: CGFloat, top: CGFloat?)?, timeline: [String] = []
+        var during: (left: CGFloat, top: CGFloat)?, timeline: [String] = []
         until("the pop lands") {
             let moving = nav.transitionCoordinator != nil, shown = c.viewIfLoaded?.window != nil
-            timeline.append("moving \(moving) shown \(shown) left \(c.surface.safeAreaInsets.left) probe \(probe.bounds.width)")
-            if moving, shown, during == nil, abs(probe.bounds.width - width) > 0.5 {
-                during = (probe.bounds.width, self.told(session, route.id)?[0])
-            }
+            let told = self.told(session, route.id) ?? before
+            timeline.append("moving \(moving) shown \(shown) left \(c.surface.safeAreaInsets.left) told \(told)")
+            if moving, shown, during == nil, abs(told[3] - before[3]) > 0.5 { during = (told[3], told[0]) }
             return !moving && nav.viewControllers.count == 1 && timeline.count > 2
         }
-        let read = try XCTUnwrap(during, "the content read no new side before the pop landed: \(timeline.suffix(8).joined(separator: " | "))")
-        XCTAssertEqual(read.width, width + 20, accuracy: 0.5, "the content reads the left side it returns to while the pop runs")
-        XCTAssertEqual(read.top ?? -1, before[0], accuracy: 0.5, "its top holds until the pop ends")
+        let read = try XCTUnwrap(during, "the route was told no new side before the pop landed: \(timeline.suffix(8).joined(separator: " | "))")
+        XCTAssertEqual(read.left, before[3] + 20, accuracy: 0.5, "the route is told the left side it returns to while the pop runs")
+        XCTAssertEqual(read.top, before[0], accuracy: 0.5, "its top holds until the pop ends")
     }
 
+    /// A scroller at a route's top that ignores its top edge brings its first box under the bar, padding its text by the
+    /// band it observes there, with no inset for it (`bar-hero.contract`, LLP 1123 D4, D14). A route that ignores its
+    /// own top while its scroller does not extends under the bar, and the scroller's inset still takes the band, as a
+    /// `UITableView` pinned to its controller view's top does (`route-scroll-edges.contract`).
     func testAScrollerAtTheTopOptsOutAndItsFirstBoxReachesUnderTheBar() throws {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
             throw missing("scene", "the bars and the safe area are a scene window's")
         }
-        try checkTopClearance(in: scene, plan: "BAR_HERO")
-        try checkTopClearance(in: scene, plan: "ROUTE_SCROLL_EDGES")
+        try checkTopClearance(in: scene, plan: "BAR_HERO", scrollerIgnores: true)
+        try checkTopClearance(in: scene, plan: "ROUTE_SCROLL_EDGES", scrollerIgnores: false)
     }
 
-    private func checkTopClearance(in scene: UIWindowScene, plan: String) throws {
+    private func checkTopClearance(in scene: UIWindowScene, plan: String, scrollerIgnores: Bool) throws {
         let (session, _) = try fixture(scene, plan)
         until("the route shows under its bar") {
             guard let route = self.node(session, "route"), let c = session.presenter.navigationHost.controllers[route.id] else { return false }
@@ -451,16 +458,17 @@ final class LocalInsetsIOSTests: XCTestCase {
         let route = try XCTUnwrap(node(session, "route"))
         let c = try XCTUnwrap(session.presenter.navigationHost.controllers[route.id])
         let list = try XCTUnwrap(node(session, "list")), sv = try XCTUnwrap(list.scrollView)
-        XCTAssertEqual(sv.contentInsetAdjustmentBehavior, .never, "UIKit insets nothing of the top")
         let top = c.view.safeAreaInsets.top
-        until("the hero's text clears the bar it reads") {
+        until("the hero's text clears the bar") {
             guard let text = self.node(session, "hero-text") else { return false }
             return abs(self.onScreen(text).minY - top) < 0.5
         }
         let hero = try XCTUnwrap(node(session, "hero"))
-        XCTAssertEqual(onScreen(hero).minY, 0, accuracy: 0.5, "the hero's background starts at the screen's top, under the bar")
+        XCTAssertEqual(onScreen(sv).minY, 0, accuracy: 0.5, "the scroll view starts at the screen's top, under the bar")
+        XCTAssertEqual(onScreen(hero).minY, scrollerIgnores ? 0 : top, accuracy: 0.5,
+                       scrollerIgnores ? "the hero's background starts under the bar" : "the hero starts below the bar, the inset taking it")
+        XCTAssertEqual(sv.adjustedContentInset.top, scrollerIgnores ? 0 : top, accuracy: 0.5)
         XCTAssertEqual(sv.contentOffset.y + sv.adjustedContentInset.top, 0, accuracy: 0.5, "at its start")
-        if case .edges(let edges)? = session.presenter.navigationHost.covers[route.id] { XCTAssertEqual(edges.top, 0, "no top cover") }
         guard plan == "ROUTE_SCROLL_EDGES" else { return }
         let tabs = try XCTUnwrap(session.presenter.navigationHost.tabController)
         XCTAssertEqual(onScreen(sv).maxY, onScreen(tabs.view).maxY, accuracy: 0.5)
@@ -473,10 +481,6 @@ final class LocalInsetsIOSTests: XCTestCase {
             XCTAssertGreaterThan(sv.adjustedContentInset.bottom, try XCTUnwrap(window).safeAreaInsets.bottom)
         }
         let bar = try XCTUnwrap(c.navigationController?.navigationBar)
-        sv.contentInsetAdjustmentBehavior = .automatic
-        session.presenter.navigationHost.selectScrollEdges(of: c)
-        XCTAssertEqual(sv.contentInsetAdjustmentBehavior, .never)
-        XCTAssertEqual(sv.adjustedContentInset.top, 0, accuracy: 0.5)
         let expanded = bar.bounds.height
         sv.setContentOffset(CGPoint(x: 0, y: 600), animated: false)
         // An iPhone Duo's bar shows no large title to collapse: UIKit lays it out at its inline height (58 points on
@@ -771,10 +775,10 @@ final class LocalInsetsIOSTests: XCTestCase {
         XCTAssertEqual(sv.adjustedContentInset.top, 0, accuracy: 0.5, "no inset: the scroller overlaps no safe area")
     }
 
-    /// A departing route holds its side cover, local insets, and content width steady through
-    /// an interactive pop (and resamples cleanly if the pop cancels), even as UIKit translates
-    /// its view past a side safe-area strip such as an open iPhone Duo's vertical bar (#1942).
-    func testADepartingRouteKeepsItsWidthAndLocalInsetsDuringAnInteractivePop() throws {
+    /// A departing route holds its told band and its content root's width steady through an interactive pop (and
+    /// resamples cleanly if the pop cancels), even as UIKit translates its view past a side safe-area strip such as an
+    /// open iPhone Duo's vertical bar (LLP 1123 D2, D3).
+    func testADepartingRouteKeepsItsWidthAndBandDuringAnInteractivePop() throws {
         guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else {
             throw missing("scene", "interactive pop transitions need a window scene")
         }
@@ -784,7 +788,7 @@ final class LocalInsetsIOSTests: XCTestCase {
         let rootNode = try XCTUnwrap(node(session, "route"))
         let rootController = try XCTUnwrap(navigation.controllers[rootNode.id])
         let rootRestingRight = rootController.surface.safeAreaInsets.right
-        let rootRestingCover = navigation.covers[rootNode.id]
+        let rootResting = try XCTUnwrap(told(session, rootNode.id))
         let host = try XCTUnwrap(window?.rootViewController)
         _ = Agent(session: session).tap(["id": Int(try XCTUnwrap(node(session, "more")).id)])
         var nav: UINavigationController?
@@ -795,14 +799,13 @@ final class LocalInsetsIOSTests: XCTestCase {
                   let stack = c.navigationController else { return false }
             nav = stack
             if stack.transitionCoordinator != nil {
-                pushSnapshots.append("rootSafeR=\(rootController.surface.safeAreaInsets.right) rootCover=\(String(describing: navigation.covers[rootNode.id])) detailSafeR=\(c.surface.safeAreaInsets.right) detailCover=\(String(describing: navigation.covers[detail.id]))")
+                pushSnapshots.append("rootSafeR=\(rootController.surface.safeAreaInsets.right) root=\(String(describing: self.told(session, rootNode.id))) detailSafeR=\(c.surface.safeAreaInsets.right) detail=\(String(describing: self.told(session, detail.id)))")
             }
             return stack.viewControllers.count == 2 && stack.transitionCoordinator == nil
                 && self.told(session, detail.id) != nil
         }
         let detail = try XCTUnwrap(node(session, "detail"))
         let fill = try XCTUnwrap(node(session, "detail-fill"))
-        let rightProbe = try XCTUnwrap(node(session, "detail-right-probe"))
         let c = try XCTUnwrap(navigation.controllers[detail.id])
         let stack = try XCTUnwrap(nav)
         // On a screen without a native vertical bar (non-Duo), simulate an 84 pt trailing strip.
@@ -817,13 +820,11 @@ final class LocalInsetsIOSTests: XCTestCase {
         }
         let expectedRight = c.surface.safeAreaInsets.right
         XCTAssertGreaterThan(expectedRight, 1, "detail has a trailing side strip")
-        until("detail content and right-inset probe settle") {
-            abs(rightProbe.bounds.width - expectedRight) < 0.5
-                && abs(fill.bounds.width - (c.surface.bounds.width - expectedRight - c.surface.safeAreaInsets.left)) < 1
+        until("detail's content root settles inside the strip") {
+            abs(fill.bounds.width - (c.surface.bounds.width - expectedRight - c.surface.safeAreaInsets.left)) < 1
         }
         let restingWidth = fill.bounds.width
-        let restingCover = navigation.covers[detail.id]
-        let restingLocal = try XCTUnwrap(self.told(session, detail.id))
+        let restingBand = try XCTUnwrap(self.told(session, detail.id))
 
         // Drive an interactive pop that slides `detail` rightward past the trailing strip
         // (matching UIKit's interactive pop animation on an open iPhone Duo).
@@ -868,18 +869,16 @@ final class LocalInsetsIOSTests: XCTestCase {
             session.presenter.settlePump()
             RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
         }
-        // Mid-swipe: `detail` must keep its resting cover, local insets, and content width
-        // even though translating `from.view` rightward dropped its live safeAreaInsets.right to 0.
-        XCTAssertEqual(navigation.covers[detail.id], restingCover, "departing route keeps its settled cover mid-swipe")
-        XCTAssertEqual(self.told(session, detail.id), restingLocal, "departing route keeps its local insets mid-swipe")
+        // Mid-swipe: `detail` keeps its resting band and content width even though translating `from.view` rightward
+        // dropped its live safeAreaInsets.right to 0
+        XCTAssertEqual(self.told(session, detail.id), restingBand, "departing route keeps its told band mid-swipe")
         XCTAssertEqual(fill.bounds.width, restingWidth, accuracy: 0.5, "departing route does not widen mid-swipe")
-        XCTAssertEqual(rightProbe.bounds.width, expectedRight, accuracy: 0.5, "var(--exact-safe-area-inset-right) does not drop to 0 mid-swipe")
         // Also verify returning root does not transiently adopt detail's trailing strip on real Duo.
         if !simulatedStrip {
             XCTAssertEqual(
-                navigation.covers[rootNode.id],
-                rootRestingCover,
-                "returning root keeps its resting cover mid-swipe (rootSafeR=\(rootController.surface.safeAreaInsets.right) restR=\(rootRestingRight) detailR=\(expectedRight) push=\(pushSnapshots.prefix(3)))"
+                self.told(session, rootNode.id),
+                rootResting,
+                "returning root keeps its resting band mid-swipe (rootSafeR=\(rootController.surface.safeAreaInsets.right) restR=\(rootRestingRight) detailR=\(expectedRight) push=\(pushSnapshots.prefix(3)))"
             )
         }
 
@@ -887,7 +886,7 @@ final class LocalInsetsIOSTests: XCTestCase {
         pop.interaction.cancel()
         until("cancelled pop settles back on detail") { stack.transitionCoordinator == nil && stack.viewControllers.count == 2 }
         XCTAssertEqual(fill.bounds.width, restingWidth, accuracy: 0.5, "cancelled pop preserves resting width")
-        XCTAssertEqual(rightProbe.bounds.width, expectedRight, accuracy: 0.5, "cancelled pop preserves resting right inset")
+        XCTAssertEqual(self.told(session, detail.id), restingBand, "cancelled pop preserves the resting band")
 
         // Complete a second swipe and verify the stack settles cleanly on root.
         stack.popViewController(animated: true)

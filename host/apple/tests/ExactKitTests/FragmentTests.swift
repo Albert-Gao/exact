@@ -485,10 +485,12 @@ final class FragmentTests: XCTestCase {
         route.scrollViewWillEndDragging(scroll, withVelocity: velocity, targetContentOffset: &rest)
         XCTAssertEqual(rest, CGPoint(x: start.x, y: start.y - 200))
 
+        // The route's content root clears the chrome over the page's top, which the kernel says (`ownerCleared`, LLP 1123
+        // D3) and the page aligns its targets below
         route.additionalSafeAreaInsets.top = 24
         route.view.layoutIfNeeded()
-        let clearance = scroll.safeAreaInsets.top
-        XCTAssertGreaterThan(clearance, 0, "native chrome covers the page's top")
+        let clearance: CGFloat = 24
+        p.apply(wireBatch([["op": "ownerCleared", "id": Int(route.node.id), "cleared": [clearance, 0.0, 0.0, 0.0]]]))
         p.armFragment(2)
         p.scrollToFragment([7, "moves", 2])
         XCTAssertEqual(scroll.contentOffset.y, 700 - clearance, accuracy: 0.5)
@@ -500,10 +502,6 @@ final class FragmentTests: XCTestCase {
         ]))
         XCTAssertTrue(route.contentViewport === scroll)
         XCTAssertEqual(scroll.contentOffset.y, 900 - clearance, accuracy: 0.5, "the page holds alignment while its picture loads")
-        p.apply(wireBatch([["op": "style", "id": 1, "style": ["safe_area": 1]]]))
-        XCTAssertEqual(scroll.contentOffset.y, 900, accuracy: 0.5, "authored clearance can align under the chrome")
-        p.apply(wireBatch([["op": "style", "id": 1, "style": ["safe_area": 0]]]))
-        XCTAssertEqual(scroll.contentOffset.y, 900 - clearance, accuracy: 0.5)
         XCTAssertTrue(route.scrollViewShouldScrollToTop(scroll))
         scroll.setContentOffset(.zero, animated: false)
         p.flushFragment()
