@@ -733,14 +733,14 @@ test('the home page agent pill is a single button with distinct hover, pressed a
   });
 });
 
-test('the home page agent pill adapts its radius and layout cleanly on narrow viewports without overflow', async () => {
-  for (const [width, height, expectedRadius, maxHeight] of [
-    [1440, 900, '9999px', 48],
-    [640, 844, '9999px', 48],
-    [560, 844, '16px', 60],
-    [430, 932, '16px', 60],
-    [390, 844, '16px', 76],
-    [320, 568, '16px', 76],
+test('the home page agent pill stays a single-line capsule across narrow viewports without overflow', async () => {
+  for (const [width, height, faded] of [
+    [1440, 900, false],
+    [640, 844, false],
+    [560, 844, false],
+    [430, 932, true],
+    [390, 844, true],
+    [320, 568, true],
   ]) await withPage({ viewport: { width, height } }, async page => {
     await visit(page, '/');
     const layout = await page.evaluate(() => {
@@ -749,21 +749,19 @@ test('the home page agent pill adapts its radius and layout cleanly on narrow vi
       const rect = pill.getBoundingClientRect();
       const mainRect = main.getBoundingClientRect();
       const kids = [...pill.children].map(c => c.getBoundingClientRect());
+      const bodyStyle = getComputedStyle(pill.children[1]);
       return {
         overflowX: document.documentElement.scrollWidth > window.innerWidth,
         radius: getComputedStyle(pill).borderRadius,
-        width: Math.round(rect.width),
         height: Math.round(rect.height),
-        mainWidth: Math.round(mainRect.width),
+        faded: bodyStyle.maskImage !== 'none',
         withinMain: rect.left >= mainRect.left - 0.5 && rect.right <= mainRect.right + 0.5,
         kidsWithinPill: kids.every(k => k.left >= rect.left - 0.5 && k.right <= rect.right + 0.5 && k.top >= rect.top - 0.5 && k.bottom <= rect.bottom + 0.5),
       };
     });
-    expect([width, layout.overflowX, layout.radius, layout.withinMain, layout.kidsWithinPill]).toEqual([
-      width, false, expectedRadius, true, true,
+    expect([width, layout.overflowX, layout.radius, layout.height, layout.faded, layout.withinMain, layout.kidsWithinPill]).toEqual([
+      width, false, '9999px', 48, faded, true, true,
     ]);
-    expect(layout.height).toBeLessThanOrEqual(maxHeight);
-    if (width === 560) expect(layout.width).toBeLessThan(layout.mainWidth - 80);
   });
 });
 
