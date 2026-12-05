@@ -53,6 +53,7 @@ final class TextSpecs {
     /// and, while they sit in the view with no box, the box's place and size
     /// they were last placed for (`NodeView.placeTextRaster`).
     var inkFrame = CGRect.zero, placedAt = CGPoint.zero, placedSize = CGSize.zero
+    var hasNumeralRoll = false, hasStoredTextHeadroom = false
     /// What the shown pixels answer for in the paragraph's box, whether they
     /// are a band of it, the ink they were painted from (`TextRasterImage.ink`)
     /// and the room they serve (`TextRasterKey.room`).
@@ -112,6 +113,8 @@ final class NodePaintExtras {
     var aimedGradient: AimedGradient?
     /// `box-shadow` and the clip it casts outside (`BoxShadow.swift`).
     var shadowCaster: ShadowCaster?
+    /// Whether `NodeView.layer` itself casts a lone outer `box-shadow` (`BoxShadow.swift`).
+    var hasOwnBoxShadow = false
     /// Inset `box-shadow`s (LLP 1077 D4).
     var insetCaster: InsetShadowCaster?
     /// Whether this node owns an attached SVG scene root (`SvgLink.rootName`).
@@ -405,6 +408,7 @@ extension NodeView {
     var boxPattern: (any GradientPatterning)? { get { paintExtras?.boxPattern } set { if newValue != nil || paintExtras != nil { paintMore.boxPattern = newValue } } }
     var aimedGradient: AimedGradient? { get { paintExtras?.aimedGradient } set { if newValue != nil || paintExtras != nil { paintMore.aimedGradient = newValue } } }
     var shadowCaster: ShadowCaster? { get { paintExtras?.shadowCaster } set { if newValue != nil || paintExtras != nil { paintMore.shadowCaster = newValue } } }
+    package var hasOwnBoxShadow: Bool { get { paintExtras?.hasOwnBoxShadow ?? false } set { if newValue || paintExtras != nil { paintMore.hasOwnBoxShadow = newValue } } }
     var insetCaster: InsetShadowCaster? { get { paintExtras?.insetCaster } set { if newValue != nil || paintExtras != nil { paintMore.insetCaster = newValue } } }
     package var hasSvgScene: Bool { get { paintExtras?.hasSvgScene ?? false } set { if newValue || paintExtras != nil { paintMore.hasSvgScene = newValue } } }
     package var clipBox: PlainView? { get { extras?.clipBox } set { if newValue != nil || extras != nil { more.clipBox = newValue } } }

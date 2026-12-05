@@ -23,7 +23,6 @@ import { macAppGroup, macSandboxed } from './agent-build.mjs';
 import { resolveApp, webDist as defaultWebDist } from './app.mjs';
 import { moduleDirectory, moduleRoster } from './launch-modules.mjs';
 import { requestServer } from './app-server.mjs';
-import { backendOrigin } from '../js/bake/src/typescript.mjs';
 import { cleanRemoteStore, collectAppSecretGrants, validateSecretSteps } from './agent-secrets.mjs';
 import {
   backendFetchPrefixes,
@@ -47,21 +46,32 @@ export {
   resolveFaultPrefix,
 } from './agent-origins.mjs';
 
-/** The text `expect text` reads (kanban F19, shop F15): the node's own `text`, and for a paragraph its runs' after it, as it is drawn;
- * else a checkbox's `checked` as `true` or `false`, else a control's value (a select's options
- * are its choices, not its text; LLP 1087 wizard trials), else its descendants' in order — the web's `textContent`, a button's
- * label — else a field's value. `nodes` is a `tree` reply's, in preorder. */
+/** The text `expect text` reads (kanban F19, shop F15): the node's own `text`, which is what it draws, else a checkbox's
+ * `checked` as `true` or `false`, else a control's value (a select's options are its choices, not its text; LLP 1087
+ * wizard trials), else its descendants' in order — the web's `textContent`, a button's label — else a field's value.
+ * A descendant with a `text` speaks for what it holds: the kernel's hosts draw no run of a text that has a value, and
+ * the web's tree gives such a text its runs' words too (agent.js). A `text` that draws nothing reads as "".
+ * `nodes` is a `tree` reply's, in preorder. */
 export function textOf(nodes, node, live = false) {
-  // A Markdown text reads as its source alone: the web's tree lists nothing under one (agent.js `kids`).
-  const paragraph = /^(Text|SvgText|SvgTSpan)$/.test(node.type) && node.props.markup !== 'markdown';
-  if (node.props.text != null && !paragraph) return node.props.text;
-  const at = nodes.indexOf(node), runs = node.props.text != null ? [node.props.text] : [];
+  if (node.props.text != null) return node.props.text;
   // A checkbox or switch (only those take `checked`): `true` or `false`.
   if (node.type === 'Control' && node.props.checked != null) return String(node.props.checked);
   if (node.type === 'Control' && node.props.value != null) return node.props.value;
-  // `live`: only what an active screen shows (a covered descendant's text is not this node's name).
-  for (let i = at + 1; i < nodes.length && nodes[i].depth > node.depth; i++) if (nodes[i].props.text != null && !(live && nodes[i].inactive)) runs.push(nodes[i].props.text);
-  return runs.length ? runs.join('') : node.props.value;
+  const runs = runsOf(nodes, node, live);
+  return runs.length ? runs.join('') : node.props.value ?? (/^(Text|SvgText|SvgTSpan)$/.test(node.type) ? '' : undefined);
+}
+// The descendants' texts `textOf` joins. `live`: only what an active screen shows (a covered descendant's text is not
+// this node's name).
+function runsOf(nodes, node, live = false) {
+  const runs = [];
+  for (let i = nodes.indexOf(node) + 1, under = Infinity; i < nodes.length && nodes[i].depth > node.depth; i++) {
+    if (nodes[i].depth > under) continue;
+    under = Infinity;
+    if (nodes[i].props.text == null || live && nodes[i].inactive) continue;
+    runs.push(nodes[i].props.text);
+    under = nodes[i].depth;
+  }
+  return runs;
 }
 
 /** For a target no view carries: the tab panels never opened, whose contents do not exist until their tab is first
@@ -84,8 +94,7 @@ const targetNode = (nodes, target) => { const matches = nodes.filter((n) => n.pr
  * navigation bar leaves out, which the agent's own chrome still paints (LLP 1116 D2). No clock can change that. */
 export function textExpectation(nodes, target, value) {
   const n = targetNode(nodes, target), got = n ? textOf(nodes, n) : undefined;
-  const runs = [];
-  if (n && n.props.text == null && got !== n.props.value) for (let i = nodes.indexOf(n) + 1; i < nodes.length && nodes[i].depth > n.depth; i++) if (nodes[i].props.text != null) runs.push(nodes[i].props.text);
+  const runs = n && n.props.text == null && got !== n.props.value ? runsOf(nodes, n) : [];
   const parts = runs.length > 1 ? ` (joined from its descendants: ${runs.map((r) => JSON.stringify(r)).join(' + ')}; to assert one, give that text its own testId)` : '';
   if (got !== value) return { message: `text of "${target}" is ${n ? JSON.stringify(got) : `absent (no view carries that testId${unopenedHint(nodes)})`}, expected ${JSON.stringify(value)}${parts}` };
   return n.unshown ? { message: `text of "${target}" is ${JSON.stringify(got)}, but ${n.unshown}`, unshown: true } : null;
@@ -534,10 +543,10 @@ export function driveNotes(s, { host, storage, origins = [] }) {
 /** A test's `request` line (LLP 1116.006 D8): `st.path` under `base`, the server URL the app calls (or a whole URL),
  * its body as JSON, `as` the bearer token, as the rest pattern names a persona. A status outside 200 through 299 or no
  * answer throws, saying what came back; with `expect <status>` (LLP 1116.010 D3) that status is what passes, and any other
- * throws: the test of a refusal. `unbuilt`: there is no `base` because the app has no build here (`requestServer`). */
-export async function serverRequest(base, st, unbuilt = false) {
+ * throws: the test of a refusal. `why`: the reason a page served elsewhere has no `base` (`requestServer`). */
+export async function serverRequest(base, st, why) {
   const whole = /^https?:\/\//.test(st.path);
-  if (!whole && !base) throw new Error(`request: ${unbuilt ? "this app has no build here to read its server's address from" : 'app.ts calls no local server (http://127.0.0.1:<port>)'}, so ${JSON.stringify(st.path)} is under nothing; ${unbuilt ? 'name a server on this machine with --backend <url>, or ' : ''}write the whole URL`);
+  if (!whole && !base) throw new Error(`request: ${why ?? 'app.ts calls no local server (http://127.0.0.1:<port>)'}, so ${JSON.stringify(st.path)} is under nothing; ${why ? 'name a server on this machine with --backend <url>, or ' : ''}write the whole URL`);
   const url = whole ? st.path : `${base}${st.path}`, said = `request ${st.method} ${url}${st.as ? ` as ${st.as}` : ''}`;
   const headers = { ...(st.body != null ? { 'content-type': 'application/json' } : {}), ...(st.as ? { authorization: `Bearer ${st.as}` } : {}) };
   let res;
@@ -793,8 +802,8 @@ export async function runTests({ host, browser, file, plan, app, size, env, webD
   // Android's stores are on the device, out of the driver's reach, but a run's names stay its own there too (LLP 1107).
   const tag = base || host === 'android' ? `.r${process.pid}-${Math.random().toString(36).slice(2, 8)}` : '';
   sweepTestStores(base, storage);
-  const elsewhere = host === 'web' && /^https?:\/\//.test(url ?? '');
-  const { url: server, unbuilt } = requestServer(selected.dir, launched, elsewhere);
+  const elsewhere = host === 'web' && /^https?:\/\//i.test(url ?? '');
+  const { url: server, why: unserved } = requestServer(selected.dir, launched, elsewhere && { dist: webDist, id: selected.id });
   let done = false;
   const scope = testScope(host), timing = launched.EXACT_AGENT_TIMING;
   for (const t of tests) {
@@ -874,7 +883,7 @@ export async function runTests({ host, browser, file, plan, app, size, env, webD
     if (sessions.length || secrets.length) {
       try {
         if (sessions.length && !server) throw new Error('signed-in needs the local OAuth fixture as the app server');
-        const secretGrants = collectAppSecretGrants(selected, { launched, chosen: backendOrigin(selected.dir, launched), webDist, host });
+        const secretGrants = collectAppSecretGrants(selected, { launched, webDist, host, elsewhere });
         validateSecretSteps({ secrets, sessions, grants: secretGrants, host });
         for (const st of secrets) stored.push(['#secret.' + st.name, st.value]);
         if (sessions.length) {
@@ -1193,7 +1202,7 @@ export async function runTests({ host, browser, file, plan, app, size, env, webD
           case 'clock': await packageClock(s, st.arg); input = null; loaded = true; if (/^\+?\d/.test(st.arg)) unpolled = null; break;
           // The driver writes through the app's server as another person (LLP 1116.006 D8), not the app: nothing it
           // shows changes until it reads again.
-          case 'request': await serverRequest(server, st, unbuilt); unpolled = st.line; break;
+          case 'request': await serverRequest(server, st, unserved); unpolled = st.line; break;
           case 'rotate': delivered(await s.rotate(st.orientation)); input = st.line; break;
           case 'keyboard-height': delivered(await s.keyboardHeight(st.clear ? null : st.points)); input = st.line; break;
           case 'await-keyboard': delivered(await s.awaitKeyboard(st.overlap)); input = st.line; break;

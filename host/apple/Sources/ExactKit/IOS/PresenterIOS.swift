@@ -52,6 +52,7 @@ package final class Presenter {
     /// next main-thread turn. Synchronize grouped lists, row separators, segments
     /// and controls without waiting for another kernel batch (LLP 1079).
     package func requestProjectionSync() {
+        menus.kept.syncOwed = true
         guard !projectionSyncOwed else { return }
         projectionSyncOwed = true
         DispatchQueue.main.async { [weak self] in
@@ -117,7 +118,7 @@ package final class Presenter {
     var snapOwed: Set<UInt32> = [] // scrollers that may owe a re-snap (`settleOwedSnaps`)
     /// The batch's suppression triggers for scroll anchoring (`ScrollAnchoring.swift`).
     var anchorChanges = ScrollAnchoring.Changes()
-    var materialNodes: Set<UInt32> = []
+    var materialNodes: Set<UInt32> = [], oneAxisClips: Set<ObjectIdentifier> = []
     let glassGroups = GlassGroups()
     var contextNodes: Set<UInt32> = []
     var inlineOwners: [UInt32: (owner: UInt32, index: Int)] = [:]
@@ -159,6 +160,7 @@ package final class Presenter {
     /// (the tab bar's accessory) takes the menu an ancestor of it gives (`ContextMenuHost.syncMounts`).
     package func mountsChanged() {
         guard !resetting else { return }
+        menus.kept.syncOwed = true
         menus.sync()
     }
     #if os(iOS)
@@ -284,7 +286,7 @@ package final class Presenter {
         collections.glimpsed = { [unowned self] id, seconds, rows in scrollPump.glimpsed(id, seconds: seconds, rows: rows) }
         // Rows a rescue built show this frame: their text paints now, not
         // after the commit, or they show without it (LLP 1050.000 D1).
-        collections.rescued = { [unowned self] in paintVisibleText() }
+        collections.rescued = { [unowned self] in if !scrollPump.deferVisibleTextPaint { paintVisibleText() } }
         textRasters.slotFreed = { [unowned self] in scrollPump.textSlotFreed() }
         viewport.contentInsetAdjustmentBehavior = .never
         viewport.backgroundColor = .platformBackground(in: root)
@@ -489,11 +491,6 @@ package final class Presenter {
     }
 
     lazy var popoverEvents = PopoverEvents(self)
-    /// `showModal(id)`, `close(id)` from an action (LLP 1115 D6): a
-    /// confirmation by its id, the platform's alert or sheet (MenusIOS).
-    func dialogCommand(_ name: String, _ id: String) {
-        if name == "showModal" { menus.showModal(id) } else { menus.closeModal(id) }
-    }
 
     /// The action's focus(html-id), delivered only after the batch is mounted.
     /// A focus that cannot be delivered is refused with its reason in the
@@ -851,6 +848,7 @@ package final class Presenter {
         defer { inputStarted = outerInput }
         let languageChanged = takeLanguage(batch)
         defer { applyLanguage(batch, documentChanged: languageChanged); applyWakeLock(batch); applyOrientationLock(batch) }
+        let emptyForMenus = menus.prepareBatch(batch, languageChanged: languageChanged)
         if applySnapshots(batch) || applyPresentOnly(batch, languageChanged: languageChanged) { return }
         takeRootTabs(batch); if let groups = batch.segmentGroups { segments.take(groups) }
         PaintOrder.begin(); let schemes = ColorSchemes.begin(); defer { schemes.end() }
@@ -864,7 +862,8 @@ package final class Presenter {
         let rowsOnly = onlyListRows(batch)
         var rowFill = rowsOnly && onlyRowFill(batch)
         let skipRowsPasses = rowsOnly && !batch.ops.isEmpty
-        var menusNeedSync = !skipRowsPasses || menus.needsBatchSync || rowBatchTouchesMenus(batch, dependencies: listRowDependencies)
+        // An empty batch skips only when no sync is owed (LLP 1075.003 §3.5, LLP 1021 D3).
+        var menusNeedSync = !emptyForMenus && (!skipRowsPasses || menus.needsBatchSync || rowBatchTouchesMenus(batch, dependencies: listRowDependencies))
         #if os(iOS)
         let statusBarOwed = !chrome.ids("statusBarStyle").isEmpty || !chrome.ids("systemBarsHidden").isEmpty
         #endif
@@ -980,7 +979,7 @@ package final class Presenter {
                 let reused = pool.take(id)
                 if let reused, !fieldsWaiting.contains(id) { reused.makeWaitingField() }
                 let v = reused ?? NodeView(id: id, kind: op.kind, presenter: self)
-                made(v)
+                made(v, fresh: reused == nil)
                 #if os(iOS)
                 v.groupedOwner = op.kind == "list" && op.props["listStyle"] != nil
                 #endif
@@ -1229,7 +1228,7 @@ package final class Presenter {
         focusGuides.sync()
         #endif
         attachRegionPopovers()
-        if menusNeedSync { ApplyProfile.time("pass.menus") { menus.sync(); menus.updateKeptMenu() } }
+        menusNeedSync = menus.runBatchPass(needed: menusNeedSync, empty: emptyForMenus, outermost: outermost)
         #if os(iOS)
         ApplyProfile.time("pass.dragOut") { dragOut?.sync() }
         ApplyProfile.time("pass.dragIn") { dragIn?.sync() }
@@ -1247,7 +1246,7 @@ package final class Presenter {
         // What a node's name, state and focus read: not its box (an autofocus waiting for one is indexed).
         let named = (groupedLists == nil && !menusNeedSync) ? reshaped : touchedAndAbove(reshapedIDs)
         // Finish controls and frames before UIKit synchronously lays out the destination.
-        if navigation.syncOwed { rowFill = false; listRowDependencies = nil }
+        if navigation.syncOwed { rowFill = false; listRowDependencies = nil; menus.kept.syncOwed = true }
         ApplyProfile.time("pass.nav") { navigation.batchApplied(batch, rowsOnly: rowsOnly) }
         #if os(iOS)
         if #available(iOS 27.1, *) { arrangements.sync() }

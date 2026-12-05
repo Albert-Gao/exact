@@ -33,7 +33,7 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
     var proseMarker: CATextLayer?
     var textLayoutValid = false
     /// Whether a frame has shown it where it is (`Presenter.showed`).
-    var shown = Shown.uncopied
+    var shown = Shown.uncopied, awaitingShown = false
     /// What the host's own writers hid (a covered route, a tab a native control
     /// stands in for, a placement); a `display: none` box is hidden besides, as
     /// CSS removes it with its subtree, or its texts paint at its 0×0 frame's
@@ -665,6 +665,7 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
         if let previousHeight = heightHold { heightHold = nil; DispatchQueue.main.async { previousHeight.cancel() } }
         if let prior = swipeHold { swipeHold = nil; DispatchQueue.main.async { prior.cancel() } }
         presenter?.forgetParagraph(self)
+        if let p = presenter, !p.oneAxisClips.isEmpty { p.oneAxisClips.remove(ObjectIdentifier(self)) }
         cancelSurfaceControls()
         invalidateText()
         cachedTextLayout = nil
@@ -756,6 +757,7 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
     package override func didMoveToWindow() {
         presenter?.movingText.remove(id)
         presenter?.noteOwedText(self)
+        presenter?.menus.kept.syncOwed = true
         super.didMoveToWindow()
         if window == nil { pressEpoch &+= 1 }
         ControlBars.moved(self)
@@ -840,6 +842,8 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
         let room = extras?.nativeScrollContentInsets ?? .zero
         let outset = reportedScrollOutset, shift = (scrollView as? ScrollView)?.contentShift ?? .zero
         presenter.onScrolled?(id, Double(scrollView.contentOffset.x + room.left + outset.left - shift.x), Double(scrollView.contentOffset.y + room.top + outset.top - shift.y))
+        let wasDeferred = presenter.scrollPump.deferVisibleTextPaint
+        presenter.scrollPump.deferVisibleTextPaint = true
         presenter.stickies.scrolled(id); presenter.collections.changed(id, user: true, sequenceAdvanced: true)
         #if os(iOS)
         if swipeOwner, scrollView.isTracking { presenter.swipeActions.paintedScrolled(self) }
@@ -849,6 +853,7 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
         presenter.tipsScrolled()
         presenter.videoVisibility?.changed(in: scrollView)
         if presenter.gradientsMove(in: scrollView) { presenter.reaimFixedGradients() }
+        presenter.scrollPump.deferVisibleTextPaint = wasDeferred
         presenter.scrollPump.scrolled(self)
         if presenter.navigation.container === self { presenter.owners.publish() }
         let session = presenter.session
@@ -1126,6 +1131,7 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
         guard let f = boxFilter ?? BoxFilterLink.make?() else { return }
         if f.set(style["filter"]) {
             boxFilter = f
+            if hasOwnBoxShadow { applyBoxLayer() }
             presenter?.boxFilters?.add(self) { [weak self] in self?.renderFilter(fresh: $0) }
             // Before the picture is drawn, which paints them as it draws them: no extension shows beneath a filter (LLP 1123 D13)
             Self.extensionsUnder(self)
@@ -1165,6 +1171,7 @@ package final class NodeView: UIView, UITextViewDelegate, UITextFieldDelegate, U
     package static var containerMoves = 0
     package override func didMoveToSuperview() {
         Self.scrollLayoutEpoch &+= 1
+        presenter?.menus.kept.syncOwed = true
         presenter?.session?.rasters?.destinationsChanged(under: self)
         if Self.containerMoves == 0 { pressEpoch &+= 1; cancelPressContact(reparenting: true); presenter?.unshown(self) } // a new parent: shown elsewhere
         super.didMoveToSuperview()

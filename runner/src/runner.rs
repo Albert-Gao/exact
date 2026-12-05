@@ -126,6 +126,7 @@ mod lines;
 mod list_seam;
 #[cfg(test)]
 mod list_seam_tests;
+mod listeners;
 mod lists;
 mod media_session;
 pub mod outstanding;
@@ -398,6 +399,7 @@ pub struct Runner<D: DataSource> {
     drag_leaves: std::collections::BTreeMap<ViewId, event::DragLeave>,
     floating_videos: std::collections::BTreeMap<ViewId, event::FloatingVideo>,
     data: D,
+    install_id: Option<String>,
     bake_warnings: Vec<String>,
     kernel: Kernel,
     generation: u64,
@@ -899,6 +901,7 @@ impl<D: DataSource> Runner<D> {
             drag_leaves: Default::default(),
             floating_videos: Default::default(),
             data,
+            install_id: None,
             kernel,
             slots: Vec::new(),
             derives: Vec::new(),
@@ -1324,58 +1327,6 @@ impl<D: DataSource> Runner<D> {
     /// The plan site a view was instantiated from, without its instance path.
     pub fn plan_site_of(&self, view: ViewId) -> Option<NodesId> {
         self.ids.site(view)
-    }
-
-    /// The event kinds a view handles, for a host that attaches listeners.
-    pub fn handlers_of(&self, view: ViewId) -> Vec<EventKind> {
-        let Some(node) = self
-            .ids
-            .site(view)
-            .filter(|_| self.kernel.node(view).is_some())
-        else {
-            return Vec::new();
-        };
-        self.plan
-            .node(node)
-            .handlers
-            .iter()
-            .map(|h| self.plan.handler(h).event)
-            .collect()
-    }
-
-    /// Whether a live view handles any of `kinds`, from the views the runner
-    /// created, without collecting them (LLP 1094.000 D15: a window whose
-    /// nodes hear a drag's events scrolls under a drag).
-    pub fn hears_any(&self, kinds: &[EventKind]) -> bool {
-        self.ids.sites().any(|(view, node)| {
-            let handlers = self.plan.node(node).handlers;
-            handlers.len > 0
-                && handlers
-                    .iter()
-                    .any(|h| kinds.contains(&self.plan.handler(h).event))
-                && self.kernel.node(view).is_some()
-        })
-    }
-
-    /// All live listener declarations (bulk host creation), from the views
-    /// the runner created — no tree walk.
-    pub fn handlers(&self) -> exact_kernel::SortedMap<ViewId, Vec<EventKind>> {
-        self.ids
-            .sites()
-            .filter(|(view, node)| {
-                self.plan.node(*node).handlers.len > 0 && self.kernel.node(*view).is_some()
-            })
-            .map(|(view, node)| {
-                let handlers = self.plan.node(node).handlers;
-                (
-                    view,
-                    handlers
-                        .iter()
-                        .map(|h| self.plan.handler(h).event)
-                        .collect(),
-                )
-            })
-            .collect()
     }
 
     /// The site owning `view` and the frames in force there, found along

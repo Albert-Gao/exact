@@ -6,8 +6,10 @@ import { resolve } from 'node:path';
 import { open, textOf } from '../../scripts/agent.mjs';
 import { webCompiler } from './module.mjs';
 
-/** `read(page, nodes)` over a page of `view`, the root component's view block, built for the JS target. */
-async function drive(view, read) {
+/** `read(page, nodes)` over a page of the contract `view`, built for the JS target: its own app with no served
+ * document, or with `render` (`js`, `rust`) Caltrain's build of that contract, served as that renderer wrote it;
+ * `anchors` false serves it as a build that wrote no region anchors did. */
+async function drive(view, read, render = 'none', anchors = true) {
   if (webCompiler().cmd === 'cargo') throw new Error('build the compiler first: cargo build -p exact-web-js');
   const root = resolve(import.meta.dir, '../..'), dir = mkdtempSync(resolve(root, 'target/paragraph-agent-test-'));
   let browser, server;
@@ -15,14 +17,15 @@ async function drive(view, read) {
     writeFileSync(resolve(dir, 'app.json'), JSON.stringify({ name: 'Paragraph Agent Test', app: { id: 'test.paragraph', name: 'Paragraph Agent Test' }, host: { web: {} } }));
     writeFileSync(resolve(dir, 'app.contract'), view);
     const dist = resolve(dir, 'dist');
-    const build = Bun.spawn([process.execPath, 'host/web-js/build.mjs', 'paragraph-agent-test', '--out', dist, '--render', 'none'], {
-      cwd: root, env: { ...process.env, EXACT_APP_DIR: dir }, stdout: 'pipe', stderr: 'pipe',
+    const build = Bun.spawn([process.execPath, 'host/web-js/build.mjs', ...(render === 'none' ? ['paragraph-agent-test'] : ['caltrain', '--contract', resolve(dir, 'app.contract')]), '--out', dist, '--render', render], {
+      cwd: root, env: render === 'none' ? { ...process.env, EXACT_APP_DIR: dir } : process.env, stdout: 'pipe', stderr: 'pipe',
     });
     const [status, stdout, stderr] = await Promise.all([build.exited, new Response(build.stdout).text(), new Response(build.stderr).text()]);
     expect({ status, error: status ? stdout + stderr : '' }).toEqual({ status: 0, error: '' });
     server = Bun.serve({ hostname: '127.0.0.1', port: 0, async fetch(req) {
-      const path = new URL(req.url).pathname, file = Bun.file(resolve(dist, path === '/' ? 'index.html' : path.slice(1)));
-      return await file.exists() ? new Response(file) : new Response('not found', { status: 404 });
+      const path = new URL(req.url).pathname, file = Bun.file(resolve(dist, /\.\w+$/.test(path) ? path.slice(1) : `.${path}/index.html`));
+      if (!await file.exists()) return new Response('not found', { status: 404 });
+      return anchors || !file.name.endsWith('index.html') ? new Response(file) : new Response((await file.text()).replaceAll('<!---->', ''), { headers: { 'content-type': 'text/html' } });
     } });
     browser = await open({ host: 'web', url: server.url.href });
     const nodes = async () => { const t = await browser.tree(); return t.nodes ?? t; };
@@ -55,11 +58,63 @@ test('an image in a paragraph\'s text is an Image in the agent tree', async () =
   });
 }, 60000);
 
-// The runner's tree gives a text its own value whatever it holds, and `expect text` reads the value and then the
-// runs on every host (semantics/corpus/views/text-runs.contract is the runner's side).
-test('a paragraph with a value carries it beside its runs, and a bound one follows its value', async () => {
-  await drive(`component ParagraphAgent
+// A text's `text` is what it draws. The web draws a value and then the runs beside it; the kernel's hosts draw the
+// value alone (semantics/corpus/views/text-runs.contract is their side), so `expect text` reads each host's own.
+test('a paragraph with a value reads as its value and then its runs, and a bound one follows its value', async () => {
+  await drive(`keyframes leave
+  from opacity=1
+  to opacity=0
+component ParagraphAgent
   state s = ""
+  state shown = false
+  state kept = true
+  action change
+    s = "y"
+  action show
+    shown = true
+  action drop
+    kept = false
+  view
+    column
+      button "change" press=change testId="change"
+      button "show" press=show testId="show"
+      button "drop" press=drop testId="drop"
+      text "x" testId="literal"
+        text "run"
+        text "hidden" display="none"
+      text s testId="bound"
+        text "run"
+      text s testId="gated"
+        if shown
+          text "run"
+      text testId="none"
+        text "run"
+      text testId="bare"
+      text "x" testId="leaving"
+        text "keep"
+        if kept
+          text "gone" -exact-exit-animation="leave 1s linear"
+      text testId="left"
+        if kept
+          text "gone" -exact-exit-animation="leave 1s linear"
+`, async (page, tree) => {
+    const read = async () => { const nodes = await tree(); return Object.fromEntries(['literal', 'bound', 'gated', 'none', 'bare', 'leaving', 'left'].map(id => { const n = nodes.find(x => x.props?.testId === id); return [id, [n.props.text, textOf(nodes, n)]]; })); };
+    expect(await read()).toEqual({ literal: ['xrun', 'xrun'], bound: ['run', 'run'], gated: ['', ''], none: [undefined, 'run'], bare: ['', ''], leaving: ['xkeepgone', 'xkeepgone'], left: [undefined, 'gone'] });
+    await page.tap('change');
+    await page.tap('show');
+    // A run that is leaving is out of the tree, and out of its paragraph's text, while its exit plays.
+    await page.tap('drop');
+    expect(await read()).toEqual({ literal: ['xrun', 'xrun'], bound: ['yrun', 'yrun'], gated: ['yrun', 'yrun'], none: [undefined, 'run'], bare: ['', ''], leaving: ['xkeep', 'xkeep'], left: ['', ''] });
+  });
+}, 60000);
+
+// A served text's value is the node the runtime writes, and the region it holds is adopted after it.
+for (const render of ['js', 'rust']) test(`a served paragraph's value changes in place and its run shows after it (${render})`, async () => {
+  await drive(`routes nav
+  home "/" render=build
+
+component ServedParagraph
+  state s = "x"
   state shown = false
   action change
     s = "y"
@@ -69,20 +124,45 @@ test('a paragraph with a value carries it beside its runs, and a bound one follo
     column
       button "change" press=change testId="change"
       button "show" press=show testId="show"
-      text "x" testId="literal"
-        text "run"
-      text s testId="bound"
-        text "run"
       text s testId="gated"
         if shown
           text "run"
-      text testId="none"
-        text "run"
 `, async (page, tree) => {
-    const read = async () => { const nodes = await tree(); return Object.fromEntries(['literal', 'bound', 'gated', 'none'].map(id => { const n = nodes.find(x => x.props?.testId === id); return [id, [n.props.text, textOf(nodes, n)]]; })); };
-    expect(await read()).toEqual({ literal: ['x', 'xrun'], bound: ['', 'run'], gated: ['', ''], none: [undefined, 'run'] });
+    const gated = async () => (await tree()).find(n => n.props?.testId === 'gated').props.text;
+    expect(await gated()).toBe('x');
     await page.tap('change');
+    expect(await gated()).toBe('y');
     await page.tap('show');
-    expect(await read()).toEqual({ literal: ['x', 'xrun'], bound: ['y', 'yrun'], gated: ['y', 'yrun'], none: [undefined, 'run'] });
-  });
-}, 60000);
+    expect(await gated()).toBe('yrun');
+  }, render);
+}, 240000);
+
+// Served without region anchors, the text's closed region gets both of its ends after the value: it opens, closes and
+// opens again in place.
+test('a paragraph served without anchors opens and closes the run after its value', async () => {
+  await drive(`routes nav
+  home "/" render=build
+
+component UnanchoredParagraph
+  state shown = false
+  action toggle
+    shown = not shown
+  view
+    column
+      button "toggle" press=toggle testId="toggle"
+      text "x" testId="gated"
+        if shown
+          text "run"
+      text "end"
+`, async (page, tree) => {
+    const read = async () => (await tree()).filter(n => n.type === 'Text' && n.props.text != null).map(n => n.props.text);
+    expect(await read()).toEqual(['toggle', 'x', 'end']);
+    await page.tap('toggle');
+    expect(await read()).toEqual(['toggle', 'xrun', 'run', 'end']);
+    await page.tap('toggle');
+    expect(await read()).toEqual(['toggle', 'x', 'end']);
+    await page.tap('toggle');
+    expect(await read()).toEqual(['toggle', 'xrun', 'run', 'end']);
+  }, 'js', false);
+}, 240000);
+
