@@ -1,6 +1,6 @@
 //! @ref LLP 1115.004 D16 — Windows list/details.
 //! @ref LLP 1115.002 D4 — the root list stays in the page, narrowed to its column; details have pane blocks.
-//! @ref LLP 1123 D2 — under the owner layout the list is a pane too, in a block of its column.
+//! @ref LLP 1123 D2 — the list is a pane too, in a block of its column.
 use super::*;
 use exact_kernel::{BlockAxis, BlockShown, BlockSpace, HostBlock, HostCover, Kernel, NodeKey};
 use exact_runner::{instance::InstanceStep, InputCommit, Runner};
@@ -93,7 +93,7 @@ struct Refusal {
     style: exact_kernel::StyleProps,
     allocation: Rect4,
     basis: Basis,
-    /// Each column, with what the list was weighed with there under the owner layout
+    /// Each column, with what the list was weighed with there
     columns: Vec<(f32, Option<Weighing>)>,
 }
 
@@ -110,7 +110,7 @@ struct Weighing {
 
 /// What a trial's fit depends on besides the root's style and its allocation, which the split's own layout cannot
 /// move: the viewport the root's viewport lengths resolve against, and the window's unsafe sides, left and right, which
-/// its column's band follows under the owner layout.
+/// its column's band follows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Basis {
     viewport: (f32, f32),
@@ -141,7 +141,7 @@ pub(crate) struct State {
     actions: BTreeMap<ViewId, Association>,
     blocks: BTreeMap<NodeKey, ViewId>,
     pub(crate) covers: BTreeMap<NodeKey, (ViewId, HostCover)>,
-    /// Under the owner layout, the split last kept, with the update and covers its list was weighed with, while they
+    /// The split last kept, with the update and covers its list was weighed with, while they
     /// stand: the list's own layout is then the weighing
     weighed: Option<(Split, exact_kernel::OwnerUpdate, Covers)>,
     /// The box the split last offered lies in, kept or refused, while the navigation offers one: its scroll can change
@@ -870,7 +870,7 @@ impl<D: DataSource> Presenter<D> {
         })
     }
 
-    /// Under the owner layout, where the list's margin box starts and ends in its column: the list weighed there with the block, the owner update `update` and the covers `covers` it would have, in a
+    /// Where the list's margin box starts and ends in its column: the list weighed there with the block, the owner update `update` and the covers `covers` it would have, in a
     /// copy of the layout (`Kernel::measure_owner`, LLP 1123 D9, "Moving edges"), which gives a list that holds no
     /// block its first, so nothing it holds changes before the split is kept. Where the split, the update and the
     /// covers are those it was last kept with, its own layout is read.
@@ -923,7 +923,7 @@ impl<D: DataSource> Presenter<D> {
     }
 
     /// Refuse `s`, whose list does not fit its column for the reason `why`: kept against the list root's style, the
-    /// viewport read before the trial and, under the owner layout, what it was weighed with, and said once.
+    /// viewport read before the trial and what it was weighed with, and said once.
     fn refuse_split(
         &mut self,
         s: &Split,

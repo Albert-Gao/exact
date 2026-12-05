@@ -258,6 +258,8 @@ final class SegmentsMacTests: XCTestCase {
         window.isReleasedWhenClosed = false
         window.contentView = view
         defer { window.close() }
+        // Without the session's own report, which the geometry facts lay out after (LLP 1123 D6): the segments' are this test's
+        session.presenter.blocks.samplesOwners = false
         XCTAssertNil(session.boot(plan: bytes, size: CGSize(width: 400, height: 300)).error)
         let list = try XCTUnwrap(session.presenter.views.values.first { $0.props["testId"] == "choices" })
         let own = try XCTUnwrap(session.presenter.segments.control(of: list.id)).intrinsicContentSize

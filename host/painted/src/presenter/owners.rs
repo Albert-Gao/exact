@@ -247,7 +247,7 @@ impl<D: DataSource> Presenter<D> {
         })
     }
 
-    /// Under the owner layout (LLP 1123, stage 5): each route of the first navigation root's stacks that the shell shows
+    /// Each route of the first navigation root's stacks that the shell shows
     /// in the page, neither in a sheet nor in a split's column, which give it theirs, takes a block of its parent's
     /// size, the page's area it fills, as a route a UIKit stack holds is laid out in its controller's view; so every
     /// route is an owner, and the kernel takes each one's update, whose band its content root clears (D2, D3). Whether a
@@ -302,7 +302,7 @@ impl<D: DataSource> Presenter<D> {
         None
     }
 
-    /// Under the owner layout, each route's block and update as the shell shows the routes now (`sync_owners`), given
+    /// Each route's block and update as the shell shows the routes now (`sync_owners`), given
     /// without a layout, so a pass that lays out after staging them, a split's included, lays each route out in its
     /// allocation. Whether a layout is owed.
     pub(crate) fn stage_owners(&mut self) -> bool {
@@ -409,7 +409,7 @@ impl<D: DataSource> Presenter<D> {
         owed || await_layout
     }
 
-    /// Under the owner layout, after a scroll: the split decided again and each owner's update sent again where the
+    /// After a scroll: the split decided again and each owner's update sent again where the
     /// scroll moved a box an allocation lies in (`SafeArea::owner_anchors`), as it moves what the shell shows there; a
     /// layout where one is owed, with the reach and claims it moves. Whether one was.
     pub(crate) fn refresh_owner_updates(&mut self) -> bool {
@@ -648,7 +648,7 @@ impl SheetSample {
     /// A fit's candidate `value` tall plus the `room` shown below it (the foot's inset, or a keyboard's lift where
     /// the page overlays the keys), within `most`, at the page's foot, `x` across and `width` wide, the detent leaving
     /// out the foot's inset, `below`, and `basis` the no-keyboard maximum height in the sheet's current clearance
-    /// (LLP 1123 D7): its block at most `basis`, as a fitted stop's is, and under the owner layout its band in its
+    /// (LLP 1123 D7): its block at most `basis`, as a fitted stop's is, and its band in its
     /// update, else in its cover.
     pub(super) fn candidate(
         &self,

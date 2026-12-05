@@ -782,7 +782,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
         // Session viewport (`Presenter.setKeyboardInset`) when not fixed to a native container mount.
         ownerPresenter.hostDocument(fixed: false)
         ownerPresenter.setKeyboardInset(220)
-        XCTAssertTrue(ownerPresenter.viewport.writtenWhole, "owner layout drives Presenter.viewport via D14's writer")
+        XCTAssertTrue(ownerPresenter.viewport.writtenWhole, "D14's writer drives Presenter.viewport")
         XCTAssertEqual(ownerPresenter.viewport.contentInset.bottom, 220, accuracy: 0.5)
         XCTAssertEqual(ownerPresenter.viewport.verticalScrollIndicatorInsets.bottom, 220, accuracy: 0.5)
         // Pinned reveal room on Presenter.viewport clears cleanly when fixing the document (`amount -> 0`).
@@ -805,7 +805,7 @@ final class OwnerUpdateIOSTests: XCTestCase {
         XCTAssertTrue(editor.becomeFirstResponder())
         ownerPresenter.keyboardTop = topInWindow
         ownerRoute.fitContentViewport(in: ownerRouteView.bounds)
-        XCTAssertTrue(scroll.writtenWhole, "owner layout drives RouteController.contentViewport via D14's writer")
+        XCTAssertTrue(scroll.writtenWhole, "D14's writer drives RouteController.contentViewport")
         XCTAssertEqual(scroll.contentInset.bottom, 240, accuracy: 1.0)
         XCTAssertEqual(scroll.verticalScrollIndicatorInsets.bottom, 240, accuracy: 1.0)
         ownerPresenter.pinnedRoom.grow(scroll, by: 40)

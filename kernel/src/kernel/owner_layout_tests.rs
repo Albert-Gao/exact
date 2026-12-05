@@ -1,4 +1,4 @@
-//! LLP 1123's stage 5 owner layout.
+//! Layout by LLP 1123's content owners.
 use super::owner::tests::{children, create, style};
 use super::*;
 use crate::id::Offer;
@@ -142,7 +142,7 @@ fn giving_or_taking_a_block_moves_a_covered_boxs_bottom() {
 #[test]
 fn an_owners_ignored_cover_leaves_its_padding_alone() {
     // A checkbox's native appearance takes no padding, whatever it authors; the owner's
-    // cover, which pads nothing under the owner layout, must not bring the authored 10 back
+    // cover, which pads nothing, must not bring the authored 10 back
     let padding = |cover: Option<HostCover>| {
         let mut k = document(&[(TOP, "10")], &[]);
         let control = [

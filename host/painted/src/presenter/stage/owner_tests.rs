@@ -1,4 +1,4 @@
-//! The stage under the owner layout (LLP 1123, stage 5): a sheet's routes
+//! The stage (LLP 1123): a sheet's routes
 //! are owners in blocks of their own, which the sheet's handle bands.
 use super::*;
 
@@ -16,7 +16,7 @@ fn color(frame: &Pixmap, y: f32) -> [u8; 3] {
 }
 
 #[test]
-fn under_the_owner_layout_a_sheets_route_lies_below_its_handle_shown_and_leaving() {
+fn a_sheets_route_lies_below_its_handle_shown_and_leaving() {
     const GREEN: [u8; 3] = [0, 255, 0];
     let source = APP.replace(
         r#"text "Top of the modal" testId="form-body""#,
@@ -84,7 +84,7 @@ fn scales_source() -> String {
 /// about its settled border box's centre, and its bar keeps its place above
 /// that border box, posed with it.
 #[test]
-fn under_the_owner_layout_a_scaled_route_in_a_sheet_keeps_its_bar() {
+fn a_scaled_route_in_a_sheet_keeps_its_bar() {
     let source = scales_source();
     let mut p = phone_source(&source);
     tap(&mut p, "open-info");
@@ -167,7 +167,7 @@ fn under_the_owner_layout_a_scaled_route_in_a_sheet_keeps_its_bar() {
 /// A route pushed into a sheet and popped before it is drawn has no bar of
 /// its own to leave with, and takes none of the route beneath it.
 #[test]
-fn under_the_owner_layout_a_route_popped_before_it_is_drawn_takes_no_other_routes_bar() {
+fn a_route_popped_before_it_is_drawn_takes_no_other_routes_bar() {
     let parts = "keyframes shrink\n  to scale=0.5\nstyle Shrinks\n  ::view-transition-old\n    animation=\"shrink 400ms linear both\"\ncomponent App";
     let source = APP
         .replace("component App", parts)
@@ -204,7 +204,7 @@ fn under_the_owner_layout_a_route_popped_before_it_is_drawn_takes_no_other_route
 /// A sheet that closes right after a pop inside it, with no frame between,
 /// slides out with no bar: its last bar picture is of the route the pop took.
 #[test]
-fn under_the_owner_layout_a_sheet_closing_after_a_pop_takes_no_other_routes_bar() {
+fn a_sheet_closing_after_a_pop_takes_no_other_routes_bar() {
     let source = APP
         .replace(
             r#"testId="route-info" position="absolute" inset=0
@@ -240,7 +240,7 @@ fn under_the_owner_layout_a_sheet_closing_after_a_pop_takes_no_other_routes_bar(
 /// as it is laid out now: begun before the first frame at a new detent, which
 /// reads the part before it lays the route out taller.
 #[test]
-fn under_the_owner_layout_a_previewed_exit_in_a_sheet_turns_about_the_route_as_laid_out() {
+fn a_previewed_exit_in_a_sheet_turns_about_the_route_as_laid_out() {
     let mut p = phone_source(&scales_source());
     tap(&mut p, "open-info");
     after(&mut p, 1000.0);
@@ -1219,11 +1219,11 @@ fn a_fitted_sheet_over_a_vertical_hinge_updates_on_window_resize() {
     assert!(p.host().kernel().safe_area_unsettled().is_empty());
 }
 
-/// Under the owner layout, toggling a non-fitted, non-full-size sheet's grabber applies its
+/// Toggling a non-fitted, non-full-size sheet's grabber applies its
 /// updated band in `project_bars` before commit layout so the toggle settles in a single layout
 /// pass while keeping `sync_reach` scroll claims and pushed/barred sheet routes coherent.
 #[test]
-fn under_the_owner_layout_a_sheet_grabber_toggle_lays_out_once() {
+fn a_sheet_grabber_toggle_lays_out_once() {
     let source = APP
         .replace(
             "  action back",
@@ -1305,7 +1305,7 @@ fn under_the_owner_layout_a_sheet_grabber_toggle_lays_out_once() {
 /// poison `observed-max` with a stale `sheet_top_insets` sum, and window changes / fitted sheets /
 /// full-size sheets must bypass the pre-apply snapshot cleanly.
 #[test]
-fn under_the_owner_layout_sheet_band_preapply_skips_stale_full_size_window_and_fitted() {
+fn sheet_band_preapply_skips_stale_full_size_window_and_fitted() {
     let source = r##"routes nav
   home "/"
     info "/info"

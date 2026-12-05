@@ -1,4 +1,4 @@
-//! Edge-case tests for painted-host owner layout (`owners.rs` and `bars.rs`).
+//! Edge-case tests for the painted host's content owners (`owners.rs` and `bars.rs`).
 use super::super::bars::tests::{barred, tap, Nothing};
 use super::super::*;
 use exact_kernel::HostCover;
@@ -276,11 +276,11 @@ component App
     );
 }
 
-/// Under the owner layout, toggling a tablist between platform `appearance="auto"` and custom
+/// Toggling a tablist between platform `appearance="auto"` and custom
 /// `appearance="none"`, resizing the window height, and toggling `viewport-fit="cover"` update the
 /// non-owner cover and route band cleanly without feeding a zero pre-layout frame into `vertical(0, 0)`.
 #[test]
-fn custom_tablist_dynamic_appearance_and_viewport_fit_toggles_under_owner_layout() {
+fn custom_tablist_dynamic_appearance_and_viewport_fit_toggles() {
     let source = r#"routes home
   index "/"
 

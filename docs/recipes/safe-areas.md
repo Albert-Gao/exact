@@ -28,6 +28,11 @@ Move a `--exact-safe-area-inset-*` override by hand: `-exact-safe-area-ignore` o
   To pad by it yourself, put `-exact-safe-area-ignore="container top"` on the route first.
 - `env(safe-area-inset-*)` is the document's inset, 0 inside a route under `viewport-fit="auto"`.
 - A scroller's last row rests above the home indicator; do not add `env(safe-area-inset-bottom)`.
+- A hero under the bar: put `-exact-safe-area-ignore="container top"` on the scroller, and pad
+  the hero by `var(--exact-safe-area-inset-top)`. On the route alone, the scroller still insets
+  its content by the bar.
+- A box placed by its own reading, as `top="var(--exact-safe-area-inset-top)"`, settles part
+  way in. Capture the inset on its parent, as `--sheet-foot` above, and place the box by that.
 - A row of controls over a list is content. For a bar the list scrolls under, put
   `-exact-safe-area-bar="bottom"` (or `top`) on the row.
 - Margins and readable content are the box's own. The web has none, so give a fallback:

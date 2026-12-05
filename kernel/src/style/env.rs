@@ -987,16 +987,15 @@ pub const ENV_NAMES: [(&str, &str); 3] = [
     (TitleBarVar::PREFIX, "css Window Controls Overlay"),
 ];
 
-/// The custom property a local inset is read through, before its edge:
+/// The custom property a box reads its own safe-area inset through, before its edge:
 /// `var(--exact-safe-area-inset-<edge>)` (LLP 1123 D9).
 pub const LOCAL_PREFIX: &str = "--exact-safe-area-inset-";
 
 /// The custom property through which a box in a content owner reads its own
 /// value of what `env(<name>)` reads of the window (LLP 1123 D9), where every
 /// host defines one: a safe-area inset's. An owner's layout regions and
-/// segments (D10, D16) are unavailable on the web (D17) and, without
-/// `Kernel::set_owner_layout`, on a native host, so a declaration that reads
-/// one is dropped or takes its fallback.
+/// segments (D10, D16) are unavailable on the web (D17), so a declaration
+/// there that reads one is dropped or takes its fallback.
 pub fn owner_name(name: &str) -> Option<String> {
     let edge = Edge::from_name(name.strip_prefix(ENV_NAMES[0].0)?)?;
     Some(format!("{LOCAL_PREFIX}{}", edge.name()))

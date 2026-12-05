@@ -191,7 +191,7 @@ impl<D: DataSource> Host<D> {
     /// Read the navigation root's bars from the tree as it now stands and
     /// tell the kernel what they cover; whether that changed (a layout is
     /// then owed, which a commit's own follows with). When called from a
-    /// commit's navigation projection that will lay out under the owner layout
+    /// commit's navigation projection that will lay out
     /// (`from_commit`), applies stable non-full-size, non-fitted sheet route
     /// band changes matching the settled owner snapshot before the commit lays
     /// out so toggles such as `navigationGrabber` settle in one layout pass.

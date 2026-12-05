@@ -386,7 +386,7 @@ final class FittedSheetOwnerIOSTests: XCTestCase {
 
     /// `<dialog navigationDetent="fit-content large">`: the kernel emits no `content` op for it
     /// and resolves via `FittedSheetTransaction`, following content growth from 100 to 300.
-    func testDialogFitContentLargeUnderOwnerLayout() throws {
+    func testDialogFitContentLarge() throws {
         guard let scene = hostedWindowScene() else { throw missing("scene", "UIKit resolves dialog sheets in a scene window") }
         let session = try fixture("owner-dialog-fit", in: scene, planKey: "EXACT_DIALOG_SHEET_READS_PLAN")
         let p = session.presenter

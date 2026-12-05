@@ -1,6 +1,6 @@
 //! LLP 1123 D4, D9, D10 as an app writes them: `-exact-safe-area-ignore`,
 //! `var(--exact-safe-area-inset-*)` (including `start`/`end` and fallbacks),
-//! and compiler refusals of the retired Stage 5 spellings.
+//! and compiler refusals of the spellings they replace.
 
 use crate::source::{boxed, Source};
 use exact_kernel::kernel::{BlockAxis, HostBlock};

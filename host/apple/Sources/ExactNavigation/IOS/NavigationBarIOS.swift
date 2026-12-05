@@ -682,8 +682,10 @@ extension NavigationHost {
     /// Select `c`'s top and bottom scroll views again, as its stack's pass does.
     func selectScrollEdges(of c: RouteController) {
         guard c.stack != nil else { return }
+        #if os(iOS)
         let registered = presenter.owners.edgeScrollers[c.node.id]
         c.registerEdges(top: registered?.top.flatMap { presenter.views[$0] }, bottom: registered?.bottom.flatMap { presenter.views[$0] })
+        #endif
         reselectTop(c)
         reselectBottom(c)
     }

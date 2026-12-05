@@ -551,10 +551,10 @@ fn a_claimed_scroller_that_follows_its_end_keeps_it() {
     );
 }
 
-/// Under the owner layout a scroller that reaches nowhere and clears nothing, as on a desktop shell with no band,
+/// A scroller that reaches nowhere and clears nothing, as on a desktop shell with no band,
 /// keeps no claim: a claim marks its paint as moved, which would repaint each frame whole.
 #[test]
-fn under_the_owner_layout_a_scroller_with_nothing_to_clear_keeps_no_claim() {
+fn a_scroller_with_nothing_to_clear_keeps_no_claim() {
     let (mut p, error) = Presenter::boot_with(
         &crate::test_plan(SCROLLER),
         (),
@@ -575,10 +575,10 @@ fn under_the_owner_layout_a_scroller_with_nothing_to_clear_keeps_no_claim() {
     assert!(p.host.safe_area.scroll_claim(key).is_none());
 }
 
-/// Under the owner layout, a scroller that extends past a zero-band viewport keeps no phantom bottom
+/// A scroller that extends past a zero-band viewport keeps no phantom bottom
 /// band claim and aligns `reveal` against its full port height.
 #[test]
-fn under_the_owner_layout_an_overflowing_scroller_takes_no_phantom_band_claim() {
+fn an_overflowing_scroller_takes_no_phantom_band_claim() {
     let rows: String = (0..40)
         .map(|i| format!("        box height=50 testId=\"row-{i}\" flex-shrink=0\n"))
         .collect();
@@ -670,11 +670,11 @@ fn claims_set_together_settle_a_pending_anchor_correction_against_their_new_rang
     }
 }
 
-/// Under the owner layout, `sync_reach` wires `Kernel::extension` into `SafeArea::set_extension`,
+/// `sync_reach` wires `Kernel::extension` into `SafeArea::set_extension`,
 /// painting the colour-only strip without taking hits, and clears the extension once
 /// `-exact-safe-area-extend` is removed (LLP 1123 D13).
 #[test]
-fn sync_reach_applies_and_clears_box_extension_under_owner_layout() {
+fn sync_reach_applies_and_clears_box_extension() {
     let source = r##"component App
   state extending = true
   action toggle
@@ -709,7 +709,7 @@ fn sync_reach_applies_and_clears_box_extension_under_owner_layout() {
     assert_eq!(pixel(&mut p, 80., 28.), WHITE, "strip gone after clear");
 }
 
-/// Under the owner layout, `sync_reach` withdraws a box's reach when it leaves `reaching_boxes()`
+/// `sync_reach` withdraws a box's reach when it leaves `reaching_boxes()`
 /// and releases a scroller's claim when its overflow turns visible and it leaves `scrollers()`.
 #[test]
 fn sync_reach_clears_box_reach_and_scroll_claim_when_nodes_leave_sets() {

@@ -401,20 +401,18 @@ final class OwnerUpdateMacTests: XCTestCase {
             XCTAssertEqual(chrome.auxiliaryTopLeft, .zero, "none on this screen")
         }
         XCTAssertEqual(chrome.auxiliaryTopRight, screen.auxiliaryTopRightArea == nil ? .zero : chrome.auxiliaryTopRight)
-        _ = blocks.takeUpdates()
         // A toolbar shown at the same size moves the band and the configuration, sampled in the container's layout
         window.toolbar = NSToolbar(identifier: "owner-update")
         window.toolbar?.isVisible = true
         window.contentView?.layoutSubtreeIfNeeded()
-        let shown = try XCTUnwrap(blocks.pending[node.id], "a new sample at the same size")
+        let shown = try XCTUnwrap(blocks.toldUpdates[node.id], "sampled again at the same size")
         XCTAssertEqual(shown.band, OwnerUpdateMac.edges(container.safeAreaInsets))
         XCTAssertGreaterThan(shown.band?.top ?? 0, update.band?.top ?? 0, "the toolbar's depth")
         XCTAssertNotEqual(shown.configuration, update.configuration)
-        _ = blocks.takeUpdates()
         // Exact's contribution to the container, with its effect, AppKit's addition
         ContributionsMac.of(container).write(.init(node: node.id, operation: .additionalInsets), NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 20))
         window.contentView?.layoutSubtreeIfNeeded()
-        let added = try XCTUnwrap(blocks.pending[node.id])
+        let added = try XCTUnwrap(blocks.toldUpdates[node.id])
         XCTAssertEqual(added.contributions, [.init(node: node.id, operation: ContributionOperation.additionalInsets.rawValue, effect: .init(top: 0, right: 20, bottom: 0, left: 0))])
         XCTAssertEqual(added.band?.right ?? 0, (shown.band?.right ?? 0) + 20, accuracy: 0.5)
         XCTAssertEqual(LayoutRegionsMac.margins(of: container)[1], (shown.margins?.root.right ?? 0) + 20, accuracy: 0.5, "AppKit adds it to the margins")
@@ -423,7 +421,7 @@ final class OwnerUpdateMacTests: XCTestCase {
         // A negative contribution takes the safe area past zero, as AppKit adds it, and the margins less it are as before
         ContributionsMac.of(container).write(.init(node: node.id, operation: .additionalInsets), NSEdgeInsets(top: -100, left: 0, bottom: 0, right: 20))
         window.contentView?.layoutSubtreeIfNeeded()
-        let negative = try XCTUnwrap(blocks.pending[node.id])
+        let negative = try XCTUnwrap(blocks.toldUpdates[node.id])
         XCTAssertEqual(negative.margins?.root, shown.margins?.root, "the root's, less the contributions")
         XCTAssertEqual(negative.margins?.plain, shown.margins?.plain, "a plain view's")
         // The kernel decodes it, and refuses a truncated one

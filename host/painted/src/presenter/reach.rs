@@ -5,7 +5,7 @@ use super::*;
 type ScrollClaimUpdate = (ViewId, Option<([f32; 4], [f32; 4])>);
 
 impl<D: DataSource> Presenter<D> {
-    /// Under the owner layout (LLP 1123 D13, D14): each box that can reach takes the reach the kernel gives it, each
+    /// Each box that can reach takes the reach the kernel gives it (LLP 1123 D13, D14), each
     /// extending box takes its colour-only extension (`Kernel::extension`), and each scroller its claim, its reach and
     /// D14's content insets, as the last layout leaves them; boxes and scrollers that leave those sets lose their old
     /// reach, extension or claim. The painted host has no native adjustment (*P* is 0) and no native layout that clears

@@ -820,7 +820,7 @@ component App
         );
     }
 
-    /// Under the owner layout a content owner paints its background across its
+    /// A content owner paints its background across its
     /// whole block (LLP 1123 D3), which only the general walk does.
     #[test]
     fn leaf_content_owner_keeps_its_canvas() {

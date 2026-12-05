@@ -128,7 +128,7 @@ impl<D: DataSource> Bridge<D> {
                         let axis = |i: usize| Some(edge(i)).filter(|v| !v.is_nan());
                         restyles.push((view, Restyle::Size([axis(8), axis(12)])));
                     }
-                    // Kinds 17..=20 (local insets) are retired under stage 5.
+                    // Kinds 17..=20, the local insets LLP 1123 retired, carry nothing
                     17..=20 => {}
                     23 => shown.push((
                         view,

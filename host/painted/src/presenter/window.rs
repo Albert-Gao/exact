@@ -144,7 +144,7 @@ pub(super) struct State {
 impl<D: DataSource> Presenter<D> {
     /// The software keyboard's depth at the window's bottom as its inset animation shows it, points, while one runs, or
     /// `None` once it ends (LLP 1123 D7): each owner's update follows the keyboard as it moves, which the window's inset
-    /// tells only at its ends; under the owner layout each owner clears or insets its progress immediately while the
+    /// tells only at its ends; each owner clears or insets its progress immediately while the
     /// page frame keeps the window's.
     pub fn set_keyboard_progress(&mut self, depth: Option<f32>) {
         let next = depth.filter(|d| d.is_finite() && *d >= 0.0);
@@ -197,7 +197,7 @@ impl<D: DataSource> Presenter<D> {
         self.window.window.as_ref()
     }
 
-    /// The keyboard policy the first root declares for the window, for the kernel under owner layout (LLP 1123 D7).
+    /// The keyboard policy the first root declares for the window, for the kernel (LLP 1123 D7).
     /// The painted presenter has no separate visual viewport and resizes on `resizes-visual` (`window_policy`),
     /// so it reports `ResizesContent` there to match what the stage does.
     pub(super) fn window_keyboard_policy(&self) -> Option<exact_kernel::KeyboardPolicy> {

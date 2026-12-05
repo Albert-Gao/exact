@@ -410,8 +410,8 @@ fn facts(bridge: &Bridge<StorageModule>, view: u32) -> Option<exact_kernel::Keyb
 }
 
 #[test]
-fn every_boot_lays_out_under_the_owner_layout_whatever_its_launch_modes() {
-    // Every boot lays out under the owner layout from its first layout, whatever `exact_launch_modes` says (its bit 1 is
+fn every_boot_lays_out_by_content_owners_whatever_its_launch_modes() {
+    // Every boot lays out by content owners from its first layout, whatever `exact_launch_modes` says (its bit 1 is
     // retired): a scroller's own bar lies on its scrollport, out of its content's flow, so the row after it starts at the
     // scroller's padding, not 50 below it, in the boot's own batch, for a boot, a prepared boot and a replacement alike
     // (LLP 1123). Each boot installs its own plan, found by its marker, with its own padding, so the row moves at each

@@ -46,7 +46,7 @@ impl Kernel {
         Ok(ended)
     }
 
-    /// After a commit and before its layout, under the owner layout: where the commit made (`created`) the route
+    /// After a commit and before its layout: where the commit made (`created`) the route
     /// above the root of a stack shown in place, each route of the stack's column the commit made waits for its block
     /// (`set_pending`) unless it has one: the platform places the column's top without a transition, and a route under
     /// it only as it shows it. A route that waits from an earlier commit stops where this one took it out of every such
@@ -82,7 +82,7 @@ impl Kernel {
         held
     }
 
-    /// After a commit and before its layout, under the owner layout, where its host lays its presentations out itself
+    /// After a commit and before its layout, where its host lays its presentations out itself
     /// (the painted hosts): each route the commit changed (`touched`) that its host now presents, and that holds the
     /// block its host gave it in the document's surface as a page's route, gives that block back and waits for the
     /// one its presentation gives, so it is never laid out as a presentation in the page's geometry (LLP 1123, "a
@@ -118,7 +118,7 @@ impl Kernel {
         held
     }
 
-    /// After a commit and before its layout, under the owner layout: each route the commit made that its host presents
+    /// After a commit and before its layout: each route the commit made that its host presents
     /// with a block of its own waits for that block (`set_pending`) unless it has one: a route `navigationPresentation`
     /// presents, and each route above it in its column, which the platform shows only as a pop does. The host gives the
     /// block in the presentation's setup. The wait ends with the block or the route's removal; a presentation the

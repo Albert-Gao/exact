@@ -572,7 +572,7 @@ fn a_sheet_kept_by_back_closes_later_with_its_current_route() {
 }
 
 /// A sheet covered by a translucent full-screen route is still staged beneath it at its sheet
-/// origin with its projected top bar (both with and without the owner layout), takes no input on
+/// origin with its projected top bar, takes no input on
 /// its bar, does not leak into `stage.closing` when navigated away from while covered, keeps the
 /// shell's own bars active, and is skipped once an opaque full-screen route covers it.
 #[test]

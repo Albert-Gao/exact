@@ -927,7 +927,7 @@ fn a_split_refused_for_several_columns_tries_each_once() {
     let mut p = boot_source(1200., &source);
     p.sync_split();
     assert!(state(&mut p).is_null());
-    // Under stage 5's owner layout a trial weighs the list in a private copy (`measure_owner`),
+    // A trial weighs the list in a private copy (`measure_owner`),
     // adding no extra live layout passes, and caches each refused column until the document changes.
     let weighed = |p: &Presenter<()>| p.host.navigation.split.weighings;
     let first = weighed(&p);
