@@ -70,7 +70,7 @@ extension ContentOwnersIOSTests {
             abs(end(second) - (foot - band)) < 1 && abs(end(first) - foot) < 1
         }
         second.applyStyle(scrolling)
-        settle("both reach the foot again: first \(end(first)), second \(end(second)) scroll \(String(describing: second.scrollView)) reach \(second.reach) of \(foot)") { abs(end(first) - foot) < 1 && abs(end(second) - foot) < 1 }
+        settle("both reach the foot again: \(end(first)) and \(end(second)) of \(foot)") { abs(end(first) - foot) < 1 && abs(end(second) - foot) < 1 }
     }
 
     /// Shown panes reach their route's edges on the first split and through axis changes. Each
