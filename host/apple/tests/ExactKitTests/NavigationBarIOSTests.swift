@@ -361,11 +361,18 @@ final class NavigationBarIOSTests: XCTestCase {
             settle("the destination's editor to take the keyboard") { destination.isFirstResponder && p.keyboardInset > 0 }
             XCTAssertEqual(p.viewportSize, full, "a focus handoff leaves the native container's size unchanged")
             XCTAssertNil(p.pendingFocusNode, "the focus request is delivered during the transition")
-            // The route's content root ends at the keys (LLP 1123 D3, D7). Mid-swipe the owner update samples the keys
-            // beside the returning route, moving with the outgoing one, so it clears none of them (QUEUE.md)
-            XCTExpectFailure("the keys sampled beside the returning route mid-swipe", strict: false) {
+            let rootBottom = { returning.node.convert(returning.node.laidOutBox, to: view).maxY }
+            if legacy {
+                // With an animator that is not interruptible UIKit leaves the keyboard guide beside the window until
+                // editing ends (measured on the iPhone Duo, iOS 27.1: the guide at x 466 of a 466-point window while the
+                // notification's end frame is at x 0), so the keys occupy none of the route (LLP 1123 D7)
+                waitFor("UIKit's guide to rest beside the window", cap: 5) { view.keyboardLayoutGuide.layoutFrame.minX >= view.bounds.maxX - 0.5 }
+                XCTAssertEqual(rootBottom(), view.bounds.maxY - view.safeAreaInsets.bottom, accuracy: 0.5,
+                               "the content root follows UIKit's guide, which lies beside the route")
+            } else {
+                // The route's content root ends at the keys (LLP 1123 D3, D7)
                 waitFor("the returning route's content root to end at the keys", cap: 5) {
-                    abs(returning.node.convert(returning.node.laidOutBox, to: view).maxY - view.keyboardLayoutGuide.layoutFrame.minY) < 0.5
+                    abs(rootBottom() - view.keyboardLayoutGuide.layoutFrame.minY) < 0.5
                 }
             }
         }

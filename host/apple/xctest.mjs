@@ -405,6 +405,7 @@ export function compileFixtures(root, run, env, dir, prefix, appId) {
   contract([resolve(root, 'host/apple/tests/fixtures/keyboard-sheet.contract'), '-o', env[`${prefix}_KEYBOARD_SHEET_PLAN`] = resolve(dir, 'keyboard-sheet.plan')]);
   contract([resolve(root, 'host/apple/tests/fixtures/fitted-sheet-owner.contract'), '-o', env[`${prefix}_FITTED_SHEET_OWNER_PLAN`] = resolve(dir, 'fitted-sheet-owner.plan')]);
   contract([resolve(root, 'host/apple/tests/fixtures/keyboard-toolbar.contract'), '-o', env[`${prefix}_KEYBOARD_TOOLBAR_PLAN`] = resolve(dir, 'keyboard-toolbar.plan')]);
+  contract([resolve(root, 'host/apple/tests/fixtures/keyboard-toolbar-short.contract'), '-o', env[`${prefix}_KEYBOARD_TOOLBAR_SHORT_PLAN`] = resolve(dir, 'keyboard-toolbar-short.plan')]);
   // PushedNoticeIOSTests': a pushed route whose row above navigationScroll mounts mid-push (#2055).
   contract([resolve(root, 'host/apple/tests/fixtures/pushed-notice.contract'), '-o', env[`${prefix}_PUSHED_NOTICE_PLAN`] = resolve(dir, 'pushed-notice.plan')]);
   // PlatformDefaultsIOSTests': Next fields whose submit moves the focus through the runner.
