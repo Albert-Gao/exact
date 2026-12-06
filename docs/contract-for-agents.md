@@ -5700,9 +5700,9 @@ journal entry naming the route.
 
 A tab keeps a pushed stack by default. Write `navigationSplit="split"`
 on the first keyed route in the tabpanel to keep that route beside its detail.
-On iOS and iPadOS, UIKit shows the columns in a regular-width window (an iPad, an
-open iPhone Duo, a large iPhone turned on its side) and keeps the stack in a compact
-one. tvOS keeps the stack.
+On iOS and iPadOS, UIKit chooses the column arrangement at regular width (an
+iPad, an open iPhone Duo, a large iPhone turned on its side) and collapses the
+split to a stack at compact width. tvOS keeps the stack.
 On a tab’s keyed route the value must be the literal `"split"`, `"none"` or a column
 width such as `"280"`, or absent.
 To offer both presentations, declare two tabs or two routes. An untabbed route

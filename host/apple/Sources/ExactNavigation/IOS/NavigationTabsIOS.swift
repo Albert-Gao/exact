@@ -1,5 +1,5 @@
 // @ref LLP 1075.003 §3.7 — Exact's tab container on iOS: a
-// `UITabBarController` with one controller per tab: a split when requested on iPad,
+// `UITabBarController` with one controller per tab: a split when requested on iOS,
 // a navigation controller for a tab that can push or show a header,
 // a plain one for a tab that shows one fixed route with no header
 // (PlainTabIOS.swift).
