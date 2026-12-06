@@ -263,7 +263,14 @@ final class HeaderSearchResults: UIViewController {
         var band = view.safeAreaInsets
         band.bottom = max(0, bottom - (mount.convert(mount.bounds, to: view).maxY - view.bounds.maxY))
         view.ordinaryBand = band
-        let bar = host.searchOccupancy(in: mount)?.bar ?? .null
+        let occupancy = host.searchOccupancy(in: mount)
+        var bar = occupancy?.bar ?? .null
+        // Take as the field the band UIKit keeps for it with the keys away: UIKit then draws the field at the results'
+        // foot in a bar of its own, which no reading of the search bar finds, and counts it in their safe area
+        let raw = mount.safeAreaInsets.bottom
+        if bar.isNull, let occupancy, occupancy.keyboard.isNull, raw > bottom {
+            bar = CGRect(x: mount.bounds.minX, y: mount.bounds.maxY - raw, width: mount.bounds.width, height: raw - bottom)
+        }
         return (root, self, mount, bottom, bar.isNull || root.props["keyboardAvoidance"] == "none" ? nil : bar)
     }
 }

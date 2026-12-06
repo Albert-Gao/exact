@@ -65,7 +65,9 @@ final class SearchLevelsIOSTests: XCTestCase {
             if mode == .secondaryOnly, let block = results.block {
                 // The hidden list's view keeps its frame, and covers none of the results
                 let safe = results.view.bounds.inset(by: results.view.safeAreaInsets)
-                XCTAssertEqual(block.block.width, safe.width, accuracy: 1, "the results take the detail's width: \(fixture.searchFacts)")
+                let root = block.root.convert(block.root.bounds, to: results.view)
+                XCTAssertEqual(root.minX, safe.minX, accuracy: 1, "the results start at the detail's edge: \(fixture.searchFacts)")
+                XCTAssertEqual(root.width, safe.width, accuracy: 1, "the results take the detail's width: \(fixture.searchFacts)")
             }
         }
     }
@@ -454,8 +456,11 @@ final class SearchLevelsIOSTests: XCTestCase {
         }
         let before = try frame()
         let card = try XCTUnwrap((list as? UICollectionView)?.visibleCells.min { $0.frame.minY < $1.frame.minY })
-        XCTAssertEqual(card.convert(card.bounds, to: window).minX - before.minX, results.systemMinimumLayoutMargins.leading, accuracy: 0.5,
-                       "the first card sits the system minimum in from the results' edge, as a hand-built list's")
+        // The results' view runs under the sidebar, as UIKit lays a detail column's view out, so its safe area's edge
+        // is the column's visible one
+        let visible = results.view.convert(results.view.bounds.inset(by: results.view.safeAreaInsets), to: window)
+        XCTAssertEqual(card.convert(card.bounds, to: window).minX - visible.minX, results.systemMinimumLayoutMargins.leading, accuracy: 0.5,
+                       "the first card sits the system minimum in from the column's visible edge, as a hand-built list's")
         func rows() -> [CGRect] {
             list.subviews.filter { $0 is UICollectionViewCell && !$0.isHidden }.map(\.frame).sorted { $0.minY < $1.minY }
         }
